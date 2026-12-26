@@ -57,8 +57,8 @@ android {
         applicationId "app.smarttube"
         minSdkVersion project.properties.minSdkVersion
         targetSdkVersion project.properties.targetSdkVersion
-        versionCode 2463
-        versionName "32.72.1"
+        versionCode 2464
+        versionName "32.72.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "long", "TIMESTAMP", System.currentTimeMillis() + "L"
 
@@ -152,7 +152,7 @@ android {
             buildConfigField "boolean", "PHONE_BETA", phoneBeta ? "true" : "false"
             def phoneNotes = ""
             buildConfigField "String", "PHONE_WHATS_NEW", groovy.json.JsonOutput.toJson(phoneNotes)
-            versionCode 2463 + ((System.getenv("GITHUB_RUN_NUMBER") ?: "0") as int)
+            versionCode 2464 + ((System.getenv("GITHUB_RUN_NUMBER") ?: "0") as int)
             minSdkVersion 26
             targetSdkVersion project.properties.compileSdkVersion
             matchingFallbacks = ['stfdroid']

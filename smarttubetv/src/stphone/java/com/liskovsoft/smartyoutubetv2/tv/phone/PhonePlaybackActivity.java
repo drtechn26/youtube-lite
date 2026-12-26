@@ -4603,11 +4603,21 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
      * Media notification while a video keeps playing in the background. It is tied to the player's media session,
      * so the lock screen, media controls and Live Alerts show the video with its thumbnail.
      */
+    private String mNotificationVideoId;
+    private long mNotificationSeq;
+
     private void showPlaybackNotification() {
         Video video = currentVideo();
         if (video == null || mPlayer == null) {
             return;
         }
+
+        final String appName = getString(R.string.app_name);
+        final String videoId = video.videoId;
+        final String title = PhonePlaybackFragment.resolveTitle(video, appName);
+        final String author = PhonePlaybackFragment.resolveArtist(video, appName);
+        final long seq = ++mNotificationSeq;
+        mNotificationVideoId = videoId;
 
         boolean playing = mPlayer.getPlayWhenReady();
         android.content.Intent open = new android.content.Intent(this, PhonePlaybackActivity.class)
@@ -4628,8 +4638,8 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
 
         final androidx.core.app.NotificationCompat.Builder builder = new androidx.core.app.NotificationCompat.Builder(this, NOTIFICATION_CHANNEL)
                 .setSmallIcon(PhoneAppIcon.notificationIcon(this))
-                .setContentTitle(video.getTitle())
-                .setContentText(video.getAuthor())
+                .setContentTitle(title)
+                .setContentText(author)
                 .setContentIntent(contentIntent)
                 .setOngoing(playing)
                 .setSilent(true)
@@ -4648,22 +4658,26 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
         }
         notifyPlayback(builder);
 
-        // Thumbnail as the large icon (shown in media controls and Live Alerts)
-        com.bumptech.glide.Glide.with(getApplicationContext())
-                .asBitmap()
-                .load("https://i.ytimg.com/vi/" + video.videoId + "/hqdefault.jpg")
-                .into(new com.bumptech.glide.request.target.CustomTarget<android.graphics.Bitmap>() {
-                    @Override
-                    public void onResourceReady(@androidx.annotation.NonNull android.graphics.Bitmap resource,
-                                                @androidx.annotation.Nullable com.bumptech.glide.request.transition.Transition<? super android.graphics.Bitmap> transition) {
-                        builder.setLargeIcon(resource);
-                        notifyPlayback(builder);
-                    }
+        if (videoId != null) {
+            com.bumptech.glide.Glide.with(getApplicationContext())
+                    .asBitmap()
+                    .load("https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg")
+                    .into(new com.bumptech.glide.request.target.CustomTarget<android.graphics.Bitmap>() {
+                        @Override
+                        public void onResourceReady(@androidx.annotation.NonNull android.graphics.Bitmap resource,
+                                                    @androidx.annotation.Nullable com.bumptech.glide.request.transition.Transition<? super android.graphics.Bitmap> transition) {
+                            if (seq != mNotificationSeq || !videoId.equals(mNotificationVideoId)) {
+                                return; // stale thumbnail from a previous video
+                            }
+                            builder.setLargeIcon(resource);
+                            notifyPlayback(builder);
+                        }
 
-                    @Override
-                    public void onLoadCleared(@androidx.annotation.Nullable android.graphics.drawable.Drawable placeholder) {
-                    }
-                });
+                        @Override
+                        public void onLoadCleared(@androidx.annotation.Nullable android.graphics.drawable.Drawable placeholder) {
+                        }
+                    });
+        }
     }
 
     private android.app.PendingIntent seekIntent(String action, int requestCode) {
@@ -4704,16 +4718,24 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
             return;
         }
         Video video = currentVideo();
-        boolean playing = mPlayer.getPlayWhenReady() && !mShortsMode && video != null && !isShort(video);
+        boolean isShortVideo = mShortsMode || (video != null && isShort(video));
+        boolean playing = mPlayer.getPlayWhenReady() && video != null && !isShortVideo;
         boolean running = PhonePlaybackService.isRunning();
+        if (isShortVideo && running) {
+            stopPlaybackService();
+            return;
+        }
         if (!playing && !running) {
             return;
         }
-        String state = (video != null ? video.videoId : "") + " " + mPlayer.getPlayWhenReady() + " " + running;
+        String title = video != null ? PhonePlaybackFragment.resolveTitle(video, "") : "";
+        String author = video != null ? PhonePlaybackFragment.resolveArtist(video, "") : "";
+        String state = (video != null ? video.videoId : "") + "|" + title + "|" + author + "|" + mPlayer.getPlayWhenReady() + "|" + running;
         if (state.equals(mServiceState)) {
             return;
         }
         mServiceState = state;
+        mPlayer.refreshCarInfo(video);
         showPlaybackNotification(); // this video, playing or paused
         if (playing && !running) {
             PhonePlaybackService.start(this);
@@ -5454,7 +5476,12 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
             return;
         }
 
-        mControlsTitle.setText(video.getTitle());
+        String displayTitle = PhonePlaybackFragment.resolveTitle(video, "");
+        mControlsTitle.setText(displayTitle);
+        if (mPlayer != null) {
+            mPlayer.refreshCarInfo(video);
+        }
+        syncPlaybackService();
         if (!mShortsMode && !isPip() && video.videoId != null && !video.isLive) {
             PhoneShortsHistory.addVideo(this, video); // its place in time, for the You page's History row
         }
@@ -5467,7 +5494,7 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
         TextView subscribe = mHeader.findViewById(R.id.phone_player_subscribe);
         ImageView avatar = mHeader.findViewById(R.id.phone_avatar);
 
-        title.setText(video.getTitle());
+        title.setText(displayTitle);
         // One line fading out at the end, as in the YouTube app; the whole title once opened
         if (mDescriptionExpanded) {
             title.setSingleLine(false);
@@ -5655,6 +5682,12 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
             mVideoSearch.onVideo(video);
         }
         refreshDetails();
+        if (mHeader == null && video != null) {
+            if (mPlayer != null) {
+                mPlayer.refreshCarInfo(video);
+            }
+            syncPlaybackService();
+        }
         if (mShortsMode) {
             preloadNextShorts();
             // The next two Shorts: stream info and, where possible, their first seconds or a ready connection

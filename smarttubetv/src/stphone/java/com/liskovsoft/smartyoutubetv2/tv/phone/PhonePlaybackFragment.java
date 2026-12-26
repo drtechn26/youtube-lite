@@ -57,6 +57,7 @@ public class PhonePlaybackFragment extends PlaybackFragment {
     public void onResume() {
         super.onResume();
         hideTvLayers(getView());
+        refreshCarInfo();
     }
 
     /**
@@ -79,16 +80,21 @@ public class PhonePlaybackFragment extends PlaybackFragment {
     /**
      * SmartTube's own media session (connected to the player): used for the background playback notification.
      */
-    public android.support.v4.media.session.MediaSessionCompat.Token getMediaSessionToken() {
+    private android.support.v4.media.session.MediaSessionCompat mediaSession() {
         try {
             java.lang.reflect.Field field = com.liskovsoft.smartyoutubetv2.tv.ui.playback.PlaybackFragment.class.getDeclaredField("mMediaSession");
             field.setAccessible(true);
             Object session = field.get(this);
             return session instanceof android.support.v4.media.session.MediaSessionCompat
-                    ? ((android.support.v4.media.session.MediaSessionCompat) session).getSessionToken() : null;
+                    ? (android.support.v4.media.session.MediaSessionCompat) session : null;
         } catch (Throwable e) {
             return null;
         }
+    }
+
+    public android.support.v4.media.session.MediaSessionCompat.Token getMediaSessionToken() {
+        android.support.v4.media.session.MediaSessionCompat session = mediaSession();
+        return session != null ? session.getSessionToken() : null;
     }
 
     private Host getPhoneHost() {
@@ -124,6 +130,7 @@ public class PhonePlaybackFragment extends PlaybackFragment {
     @Override
     public void setVideo(Video video) {
         super.setVideo(video);
+        onLatestVideo(video);
         Host host = getPhoneHost();
         if (host != null) {
             host.onPlayerVideo(video);
@@ -135,8 +142,56 @@ public class PhonePlaybackFragment extends PlaybackFragment {
 
     private Object mInfoConnector;
     private Object mInfoPlayer;
+    private Video mLatestVideo;
+    private String mLatestVideoId;
     private String mArtVideoId;
     private android.graphics.Bitmap mArt;
+
+    static String resolveTitle(Video video, String fallback) {
+        if (video == null) {
+            return fallback;
+        }
+        String title = video.getTitleFull();
+        if (android.text.TextUtils.isEmpty(title)) {
+            title = video.getTitle();
+        }
+        return !android.text.TextUtils.isEmpty(title) ? title : fallback;
+    }
+
+    static String resolveArtist(Video video, String fallback) {
+        if (video == null) {
+            return fallback;
+        }
+        String artist = video.getAuthor();
+        if (android.text.TextUtils.isEmpty(artist) && video.getSecondTitleFull() != null) {
+            artist = video.getSecondTitleFull().toString().split(" \u2022 ")[0].trim();
+        }
+        return !android.text.TextUtils.isEmpty(artist) ? artist : fallback;
+    }
+
+    private void onLatestVideo(Video video) {
+        if (video == null) {
+            return;
+        }
+        String newId = video.videoId;
+        if (newId != null && !newId.equals(mLatestVideoId)) {
+            // Reset stale lyric and artwork from the previous video immediately
+            mLatestVideoId = newId;
+            mLyricLine = null;
+            mArtVideoId = null;
+            mArt = null;
+            mLyricsArt = null;
+            mLyricsArtFrom = null;
+        }
+        mLatestVideo = video;
+    }
+
+    public void refreshCarInfo(Video video) {
+        if (video != null) {
+            onLatestVideo(video);
+        }
+        refreshCarInfo();
+    }
 
     /**
      * Sends the song's (or video's) title, artist, length and artwork to the media session again. SmartTube sent
@@ -146,29 +201,37 @@ public class PhonePlaybackFragment extends PlaybackFragment {
      */
     public void refreshCarInfo() {
         com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector connector = connector();
-        if (connector == null) {
-            return;
+        com.google.android.exoplayer2.SimpleExoPlayer exo = getExoPlayer();
+        if (connector != null) {
+            if (connector != mInfoConnector) {
+                mInfoConnector = connector;
+                connector.setMediaMetadataProvider(player -> carInfo(player));
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    connector.setCustomActionProviders(new PhoneMediaSeek(requireContext(), false), new PhoneMediaSeek(requireContext(), true));
+                }
+            }
+            if (exo != null && exo != mInfoPlayer) {
+                mInfoPlayer = exo;
+                exo.addListener(new com.google.android.exoplayer2.Player.EventListener() {
+                    @Override
+                    public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
+                        if (playbackState == com.google.android.exoplayer2.Player.STATE_READY) {
+                            refreshCarInfo(); // the length is known now
+                        }
+                    }
+                });
+            }
+            connector.invalidateMediaSessionMetadata();
         }
-        if (connector != mInfoConnector) {
-            mInfoConnector = connector;
-            connector.setMediaMetadataProvider(player -> carInfo(player));
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                connector.setCustomActionProviders(new PhoneMediaSeek(requireContext(), false), new PhoneMediaSeek(requireContext(), true));
+        // Push directly to MediaSessionCompat as well so Quick Settings / lock screen stay in sync
+        // even when ExoPlayer is transitioning between videos.
+        android.support.v4.media.session.MediaSessionCompat session = mediaSession();
+        if (session != null) {
+            android.support.v4.media.MediaMetadataCompat meta = carInfo(exo);
+            if (meta != null) {
+                session.setMetadata(meta);
             }
         }
-        com.google.android.exoplayer2.SimpleExoPlayer exo = getExoPlayer();
-        if (exo != null && exo != mInfoPlayer) {
-            mInfoPlayer = exo;
-            exo.addListener(new com.google.android.exoplayer2.Player.EventListener() {
-                @Override
-                public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
-                    if (playbackState == com.google.android.exoplayer2.Player.STATE_READY) {
-                        refreshCarInfo(); // the length is known now
-                    }
-                }
-            });
-        }
-        connector.invalidateMediaSessionMetadata();
         loadArt();
     }
 
@@ -203,8 +266,7 @@ public class PhonePlaybackFragment extends PlaybackFragment {
     private android.graphics.Bitmap mLyricsArtFrom;
 
     /**
-     * The artwork with a lyrics badge: a round glow of the artwork's own colour in the bottom right corner, a dark disc
-     * in it and a white note (made once per song)
+     * The artwork with a lyrics badge: a sharp dark square badge with a white note (made once per song)
      */
     private android.graphics.Bitmap lyricsArt(android.graphics.Bitmap art) {
         if (art == mLyricsArtFrom && mLyricsArt != null) {
@@ -214,7 +276,6 @@ public class PhonePlaybackFragment extends PlaybackFragment {
         int h = art.getHeight();
         android.graphics.Bitmap badged = art.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
         android.graphics.Canvas canvas = new android.graphics.Canvas(badged);
-        int[] palette = PhoneMusicFx.palette(android.graphics.Bitmap.createScaledBitmap(art, 48, 27, true));
         float size = Math.min(w, h) * 0.34f;
         // In the square middle of the picture (where the lock screen crops it), bottom right
         float cx = (w + Math.min(w, h)) / 2f - size * 0.62f;
@@ -234,20 +295,33 @@ public class PhonePlaybackFragment extends PlaybackFragment {
         return badged;
     }
 
-    private android.support.v4.media.MediaMetadataCompat carInfo(com.google.android.exoplayer2.Player player) {
+    private Video currentMetadataVideo() {
         Video video = getVideo();
-        if (video == null) {
+        if (mLatestVideo != null) {
+            if (video == null) {
+                return mLatestVideo;
+            }
+            if (mLatestVideo.videoId != null && !mLatestVideo.videoId.equals(video.videoId)) {
+                return mLatestVideo;
+            }
+            if (android.text.TextUtils.isEmpty(video.getTitleFull()) && !android.text.TextUtils.isEmpty(mLatestVideo.getTitleFull())) {
+                return mLatestVideo;
+            }
+            if (android.text.TextUtils.isEmpty(video.getAuthor()) && !android.text.TextUtils.isEmpty(mLatestVideo.getAuthor())) {
+                return mLatestVideo;
+            }
+        }
+        return video;
+    }
+
+    private android.support.v4.media.MediaMetadataCompat carInfo(com.google.android.exoplayer2.Player player) {
+        Video video = currentMetadataVideo();
+        if (video == null || getContext() == null) {
             return null;
         }
         String app = getString(com.liskovsoft.smartyoutubetv2.tv.R.string.app_name);
-        String title = video.getTitleFull();
-        if (android.text.TextUtils.isEmpty(title)) {
-            title = video.getTitle();
-        }
-        String artist = video.getAuthor();
-        if (android.text.TextUtils.isEmpty(artist) && video.getSecondTitleFull() != null) {
-            artist = video.getSecondTitleFull().toString().split(" \u2022 ")[0].trim();
-        }
+        String title = resolveTitle(video, app);
+        String artist = resolveArtist(video, app);
         if (PhoneMusic.wantsMusic()) {
             // A song: its own name and singer, not "Song (Official Video) | Film | Label"
             String song = PhoneLyrics.displayTitle(title);
@@ -255,14 +329,6 @@ public class PhonePlaybackFragment extends PlaybackFragment {
             title = !android.text.TextUtils.isEmpty(song) ? song : title;
             artist = !android.text.TextUtils.isEmpty(singer) ? singer : artist;
         }
-        if (android.text.TextUtils.isEmpty(title)) {
-            title = app;
-        }
-        if (android.text.TextUtils.isEmpty(artist)) {
-            artist = app;
-        }
-        // The words being sung as the first line (short pieces: they pop in whole, no scrolling), the song and the
-        // singer under them
         String album = app;
         if (!android.text.TextUtils.isEmpty(mLyricLine)) {
             album = artist;
@@ -284,7 +350,6 @@ public class PhonePlaybackFragment extends PlaybackFragment {
             info.putLong(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_DURATION, duration);
         }
         if (mArt != null && video.videoId != null && video.videoId.equals(mArtVideoId)) {
-            // Lyrics showing: the artwork with a glowing note in its corner, so the line reads as lyrics
             android.graphics.Bitmap art = !android.text.TextUtils.isEmpty(mLyricLine) ? lyricsArt(mArt) : mArt;
             info.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_ALBUM_ART, art);
             info.putBitmap(android.support.v4.media.MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, art);
@@ -294,7 +359,7 @@ public class PhonePlaybackFragment extends PlaybackFragment {
 
     /** The artwork as a picture (cars and watches show it; most can't fetch a link) */
     private void loadArt() {
-        Video video = getVideo();
+        Video video = currentMetadataVideo();
         android.content.Context context = getContext();
         if (video == null || video.videoId == null || context == null || video.videoId.equals(mArtVideoId)) {
             return;
@@ -319,6 +384,13 @@ public class PhonePlaybackFragment extends PlaybackFragment {
                             com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector connector = connector();
                             if (connector != null) {
                                 connector.invalidateMediaSessionMetadata();
+                            }
+                            android.support.v4.media.session.MediaSessionCompat session = mediaSession();
+                            if (session != null) {
+                                android.support.v4.media.MediaMetadataCompat meta = carInfo(getExoPlayer());
+                                if (meta != null) {
+                                    session.setMetadata(meta);
+                                }
                             }
                         }
                     }

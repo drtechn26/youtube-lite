@@ -52,6 +52,10 @@
 # Android components referenced from XML/reflection
 -keep class com.liskovsoft.smartyoutubetv2.tv.phone.** { *; }
 -keep class com.github.vkay94.dtpv.** { *; }
+-keepclassmembers class com.liskovsoft.smartyoutubetv2.tv.ui.playback.PlaybackFragment {
+    private android.support.v4.media.session.MediaSessionCompat mMediaSession;
+    private com.google.android.exoplayer2.ext.mediasession.MediaSessionConnector mMediaSessionConnector;
+}
 
 # Keep WorkManager workers
 -keep class * extends androidx.work.ListenableWorker {
