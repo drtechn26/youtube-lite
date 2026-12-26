@@ -179,11 +179,20 @@ public class PhoneSignInActivity extends PhoneActivity implements SignInView {
                     return;
                 }
 
-                mCode.setTextSize(16);
+                mCode.setTextSize(15);
                 mCode.setTypeface(android.graphics.Typeface.DEFAULT);
                 mCode.setGravity(android.view.Gravity.CENTER);
                 mCode.setPadding(dp(16), 0, dp(16), 0);
-                mCode.setText(network ? R.string.phone_signin_error_network : R.string.phone_signin_error_generic);
+                String baseError = getString(network ? R.string.phone_signin_error_network : R.string.phone_signin_error_generic);
+                if (!TextUtils.isEmpty(userCode)) {
+                    String detail = userCode.trim();
+                    if (detail.length() > 140) {
+                        detail = detail.substring(0, 140) + "…";
+                    }
+                    mCode.setText(baseError + "\n\n" + detail);
+                } else {
+                    mCode.setText(baseError);
+                }
                 mCodeHint.setVisibility(View.GONE);
                 mWaiting.setVisibility(View.INVISIBLE);
                 mButton.setText(R.string.phone_signin_retry);

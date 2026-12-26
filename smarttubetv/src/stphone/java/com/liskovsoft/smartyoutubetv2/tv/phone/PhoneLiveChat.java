@@ -987,17 +987,7 @@ final class PhoneLiveChat {
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         dialog.setContentView(frame);
         dialog.setCanceledOnTouchOutside(true);
-        android.view.Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            window.setGravity(Gravity.BOTTOM);
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            window.setWindowAnimations(android.R.style.Animation_InputMethod);
-            android.view.WindowManager.LayoutParams params = window.getAttributes();
-            params.dimAmount = 0.5f;
-            window.setAttributes(params);
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        }
+        PhoneSheetLayout.configureDialog(mActivity, dialog, frame, root);
         dialog.show();
         return dialog;
     }

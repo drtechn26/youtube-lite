@@ -3,20 +3,7 @@ name: README screenshots
 # Screenshots of the app for the README, taken on the emulator from a build of this branch. Runs when the script
 # changes (or by hand); the pictures are in the job log and the "screens" artifact.
 on:
-  push:
-    branches: [ "ccr-*" ]
-    paths: [ ".github/screens.sh", ".github/workflows/screens.yml" ]
   workflow_dispatch:
-    inputs:
-      script:
-        description: "Script to run on the emulator"
-        default: ".github/screens.sh"
-      profile:
-        description: "Emulator device profile"
-        default: "pixel_6"
-      patch:
-        description: "Test-only patch for this build (in .github/patches), never in a release"
-        default: ""
 
 jobs:
   screens:

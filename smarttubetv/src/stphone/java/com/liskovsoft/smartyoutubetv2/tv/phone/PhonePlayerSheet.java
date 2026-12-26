@@ -323,17 +323,7 @@ final class PhonePlayerSheet {
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
             mDialog.setContentView(frame);
             mDialog.setCanceledOnTouchOutside(true);
-            Window window = mDialog.getWindow();
-            if (window != null) {
-                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                window.setGravity(Gravity.BOTTOM);
-                window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                window.setWindowAnimations(android.R.style.Animation_InputMethod); // slides up from the bottom
-                WindowManager.LayoutParams params = window.getAttributes();
-                params.dimAmount = 0.5f;
-                window.setAttributes(params);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            }
+            PhoneSheetLayout.configureDialog(mActivity, mDialog, frame, root);
         }
 
         /** icon 0: the tick column (ticked when selected); value: shown on the right */

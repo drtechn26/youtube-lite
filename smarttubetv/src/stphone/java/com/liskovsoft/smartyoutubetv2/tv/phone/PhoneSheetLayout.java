@@ -59,6 +59,68 @@ public class PhoneSheetLayout extends LinearLayout {
         return value * screen().scaledDensity;
     }
 
+    /**
+     * Configures a bottom sheet Dialog with zero animations and explicit system navigation bar /
+     * cutout / status bar inset handling so bottom items always sit above the navigation bar.
+     */
+    static void configureDialog(android.app.Activity activity, android.app.Dialog dialog, View frame, View root) {
+        final int baseBottom = root.getPaddingBottom();
+        final int baseTop = frame.getPaddingTop();
+        final int baseLeft = frame.getPaddingLeft();
+        final int baseRight = frame.getPaddingRight();
+        final int sheetColor = activity.getResources().getColor(com.liskovsoft.smartyoutubetv2.tv.R.color.phone_sheet);
+
+        frame.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top;
+            int bottom;
+            int left;
+            int right;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sys = insets.getInsets(
+                        android.view.WindowInsets.Type.navigationBars()
+                                | android.view.WindowInsets.Type.displayCutout()
+                                | android.view.WindowInsets.Type.ime()
+                );
+                android.graphics.Insets status = insets.getInsets(
+                        android.view.WindowInsets.Type.statusBars()
+                                | android.view.WindowInsets.Type.displayCutout()
+                );
+                top = status.top;
+                bottom = sys.bottom;
+                left = sys.left;
+                right = sys.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+            }
+            v.setPadding(baseLeft + left, baseTop + top, baseRight + right, 0);
+            root.setPadding(root.getPaddingLeft(), root.getPaddingTop(), root.getPaddingRight(), baseBottom + bottom);
+            return insets;
+        });
+
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            window.setGravity(android.view.Gravity.BOTTOM);
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setWindowAnimations(0);
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION
+                    | android.view.WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+                    | android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setNavigationBarColor(sheetColor);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false);
+            }
+            android.view.WindowManager.LayoutParams params = window.getAttributes();
+            params.dimAmount = 0.5f;
+            window.setAttributes(params);
+        }
+        frame.requestApplyInsets();
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         android.util.DisplayMetrics screen = screen();

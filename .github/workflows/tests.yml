@@ -2,12 +2,6 @@ name: Unit tests
 
 # The JVM unit tests (Robolectric) of :common, which the APK builds don't run. See issue #91.
 on:
-  push:
-    branches: [ "ccr-*" ]
-    paths-ignore: [ "README.md", "images/**", ".github/*.sh", ".github/whats-new.md" ]
-  pull_request:
-    branches: [ "main" ]
-    paths-ignore: [ "README.md", "images/**" ]
   workflow_dispatch:
 
 concurrency:

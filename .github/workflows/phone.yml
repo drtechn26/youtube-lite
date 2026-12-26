@@ -1,9 +1,7 @@
 name: Build Youtube Lite APK (arm64-v8a)
 
 on:
-  push:
-    branches: [ "main" ]
-    paths-ignore: [ "*.md", "images/**", ".github/*.sh", ".github/workflows/smoke.yml", ".github/workflows/pr-check.yml", ".github/workflows/beta.yml", ".github/workflows/tests.yml" ]
+  # Disabled automatic push compilation per user request (compile on Antigravity server instead).
   workflow_dispatch:
 
 concurrency:

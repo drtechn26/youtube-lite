@@ -115,17 +115,7 @@ final class PhoneCastSheet {
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         dialog.setContentView(frame);
         dialog.setCanceledOnTouchOutside(true);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setGravity(Gravity.BOTTOM);
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            window.setWindowAnimations(android.R.style.Animation_InputMethod);
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.dimAmount = 0.5f;
-            window.setAttributes(params);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        }
+        PhoneSheetLayout.configureDialog(activity, dialog, frame, root);
         dialog.show();
     }
 

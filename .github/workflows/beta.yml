@@ -4,12 +4,8 @@ name: Build Phone Beta
 # (org.smarttube.phone.beta) installs next to the stable StreamTube and updates from it; stable builds (build-N)
 # still come only from main.
 on:
-  push:
-    branches: [ "ccr-*" ]
-    paths-ignore: [ "README.md", "images/**", ".github/*.sh", ".github/workflows/pr-check.yml", ".github/workflows/smoke.yml" ]
   workflow_dispatch:
 
-# The newest push wins: an older beta still building is no longer worth finishing
 concurrency:
   group: phone-beta
   cancel-in-progress: true

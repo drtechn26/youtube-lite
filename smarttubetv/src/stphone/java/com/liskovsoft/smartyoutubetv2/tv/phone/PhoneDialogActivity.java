@@ -170,8 +170,18 @@ public class PhoneDialogActivity extends MotherActivity implements AppDialogView
 
         final int sheetBottom = sheet.getPaddingBottom();
         findViewById(R.id.phone_dialog_root).setOnApplyWindowInsetsListener((v, insets) -> {
+            int bottom;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                bottom = insets.getInsets(
+                        android.view.WindowInsets.Type.navigationBars()
+                                | android.view.WindowInsets.Type.displayCutout()
+                                | android.view.WindowInsets.Type.ime()
+                ).bottom;
+            } else {
+                bottom = insets.getSystemWindowInsetBottom();
+            }
             sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(), sheet.getPaddingRight(),
-                    sheetBottom + insets.getSystemWindowInsetBottom());
+                    sheetBottom + bottom);
             return insets;
         });
 
