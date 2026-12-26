@@ -293,7 +293,13 @@ public final class Video {
     }
 
     public String getTitleFull() {
-        return deArrowTitle != null ? deArrowTitle : metadataTitle != null ? metadataTitle : title;
+        if (deArrowTitle != null) {
+            return deArrowTitle;
+        }
+        if (metadataTitle != null && !("OK".equalsIgnoreCase(metadataTitle.trim()) && title != null && !title.trim().isEmpty())) {
+            return metadataTitle;
+        }
+        return title;
     }
 
     public CharSequence getSecondTitle() {
@@ -788,7 +794,11 @@ public final class Video {
             return;
         }
 
-        metadataTitle = formatInfo.getPlayabilityReason(); // null if has media formats
+        String playabilityReason = formatInfo.getPlayabilityReason();
+        if (formatInfo.isUnplayable() && playabilityReason != null && !playabilityReason.trim().isEmpty()
+                && !"OK".equalsIgnoreCase(playabilityReason.trim())) {
+            metadataTitle = playabilityReason;
+        }
 
         isLive = formatInfo.isLive();
         if (isLive) {
