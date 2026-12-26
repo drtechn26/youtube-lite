@@ -1,0 +1,4 @@
+- See your downloads' progress — Downloads now shows unfinished downloads at the top, with progress, speed and time left, and you can cancel them.
+- No more black floating window — When the next video starts in the floating window, its picture now shows.
+- Downloads in the original language — Downloaded videos and audio now use the video's original voice instead of an auto-dubbed one.
+- Home stays put — Videos on Home no longer get swapped for a new set a moment after the app opens.

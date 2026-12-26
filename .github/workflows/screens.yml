@@ -1,0 +1,93 @@
+name: README screenshots
+
+# Screenshots of the app for the README, taken on the emulator from a build of this branch. Runs when the script
+# changes (or by hand); the pictures are in the job log and the "screens" artifact.
+on:
+  push:
+    branches: [ "ccr-*" ]
+    paths: [ ".github/screens.sh", ".github/workflows/screens.yml" ]
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Script to run on the emulator"
+        default: ".github/screens.sh"
+      profile:
+        description: "Emulator device profile"
+        default: "pixel_6"
+      patch:
+        description: "Test-only patch for this build (in .github/patches), never in a release"
+        default: ""
+
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Apply submodule patches
+        run: git -C MediaServiceCore apply --ignore-whitespace --whitespace=nowarn ../.github/patches/mediaservicecore.patch
+
+      - name: Test patch
+        if: inputs.patch != ''
+        run: git apply ".github/patches/${{ inputs.patch }}"
+
+      # Two pictures that move and can't be mixed up, and files to download
+      - name: Test media
+        if: inputs.patch != ''
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p media/dl
+          ENC="-c:v libx264 -pix_fmt yuv420p -preset veryfast -movflags +faststart"
+          ffmpeg -v error -f lavfi -i testsrc=s=1280x720:r=30:d=18 -f lavfi -i sine=440:d=18 $ENC -c:a aac media/v1.mp4
+          ffmpeg -v error -f lavfi -i "mandelbrot=s=1280x720:r=30" -f lavfi -i sine=660:d=60 -t 60 $ENC -c:a aac media/v0.mp4
+          ffmpeg -v error -f lavfi -i "testsrc2=s=1280x720:r=30:d=12" $ENC -b:v 7M -minrate 7M -maxrate 7M -bufsize 7M -x264-params nal-hrd=cbr media/dl/video.mp4
+          ffmpeg -v error -f lavfi -i sine=440:d=12 -c:a aac media/dl/audio.m4a
+          ffmpeg -v error -i media/dl/video.mp4 -i media/dl/audio.m4a -c copy media/dl/whole.mp4
+          ls -l media media/dl
+          sed -i "s/TEST_VIDEO/$(stat -c %s media/dl/video.mp4)/; s/TEST_AUDIO/$(stat -c %s media/dl/audio.m4a)/" smarttubetv/src/stphone/java/com/liskovsoft/smartyoutubetv2/tv/phone/PhoneDownloads.java
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Build
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleStphoneRelease
+          cp smarttubetv/build/outputs/apk/stphone/release/*_universal.apk app.apk
+
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Screenshots on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ inputs.profile || 'pixel_6' }}
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          disable-animations: false
+          script: bash ${{ inputs.script || '.github/screens.sh' }}
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: screens/

@@ -1,0 +1,1897 @@
+diff --git a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/CommentsService.java b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/CommentsService.java
+index 4247477..4a7f5da 100644
+--- a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/CommentsService.java
++++ b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/CommentsService.java
+@@ -1,10 +1,20 @@
+ package com.liskovsoft.mediaserviceinterfaces;
+ 
+ import com.liskovsoft.mediaserviceinterfaces.data.CommentGroup;
++import com.liskovsoft.mediaserviceinterfaces.data.CommentItem;
+ import io.reactivex.Observable;
+ 
+ public interface CommentsService {
+     Observable<CommentGroup> getCommentsObserve(String key);
+     Observable<Void> toggleLikeObserve(String key);
+     Observable<Void> toggleDislikeObserve(String key);
++
++    /** Phone: posts a top-level comment on the video with the signed-in account; emits the new comment. */
++    Observable<CommentItem> createCommentObserve(String videoId, String commentText);
++
++    /** Phone: replies to a top-level comment; emits the new reply. */
++    Observable<CommentItem> createReplyObserve(String videoId, String parentCommentId, String commentText);
++
++    /** Phone: deletes one of the signed-in account's comments or replies. */
++    Observable<Void> deleteCommentObserve(String videoId, String commentId);
+ }
+diff --git a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/ContentService.java b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/ContentService.java
+index 490fd9c..7e05d99 100644
+--- a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/ContentService.java
++++ b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/ContentService.java
+@@ -19,6 +19,8 @@ public interface ContentService {
+     MediaGroup getHistory();
+     List<MediaGroup> getHome();
+     MediaGroup getSubscribedChannels();
++    /** Phone: the subscribed channels with their channel ids (the web guide; the TV list has none) */
++    MediaGroup getSubscribedChannelsWithIds();
+     MediaGroup getSubscribedChannelsByNewContent();
+     MediaGroup getSubscribedChannelsByName();
+     MediaGroup getSubscribedChannelsByLastViewed();
+@@ -48,6 +50,11 @@ public interface ContentService {
+     Observable<List<MediaGroup>> getHomeObserve();
+     Observable<List<MediaGroup>> getTrendingObserve();
+     Observable<MediaGroup> getShortsObserve();
++    /**
++     * Phone: the Shorts YouTube plays after this one (as when it's opened in the Shorts player), with the next pages
++     * as an ordinary continuation. A personal feed grows from the Shorts of the user's own channels this way.
++     */
++    Observable<MediaGroup> getShortsFromObserve(String videoId);
+     Observable<List<MediaGroup>> getKidsHomeObserve();
+     Observable<List<MediaGroup>> getSportsObserve();
+     Observable<List<MediaGroup>> getLiveObserve();
+diff --git a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/ChatItem.java b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/ChatItem.java
+index 439ba76..829b096 100644
+--- a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/ChatItem.java
++++ b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/ChatItem.java
+@@ -1,8 +1,16 @@
+-package com.liskovsoft.mediaserviceinterfaces.data;
+-
+-public interface ChatItem {
+-    String getId();
+-    String getMessage();
+-    String getAuthorName();
+-    String getAuthorPhoto();
+-}
++package com.liskovsoft.mediaserviceinterfaces.data;
++
++public interface ChatItem {
++    String getId();
++    String getMessage();
++    String getAuthorName();
++    String getAuthorPhoto();
++
++    /**
++     * Phone: the message in its parts, each {text, image url}: text, or one of YouTube's own emoji (an image, with its
++     * shortcut as text). Null when the message has no such emoji (getMessage then has it all).
++     */
++    default java.util.List<String[]> getMessageParts() {
++        return null;
++    }
++}
+diff --git a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/MediaItemMetadata.java b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/MediaItemMetadata.java
+index a633990..c5e160c 100644
+--- a/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/MediaItemMetadata.java
++++ b/mediaserviceinterfaces/src/main/java/com/liskovsoft/mediaserviceinterfaces/data/MediaItemMetadata.java
+@@ -23,6 +23,21 @@ public interface MediaItemMetadata {
+     boolean isLive();
+     String getLiveChatKey();
+     String getCommentsKey();
++
++    /**
++     * Phone: the comments total as YouTube shows it next to the title ("24", "2.4K"), or null.
++     */
++    default String getCommentsCount() {
++        return null;
++    }
++
++    /**
++     * Phone: the key that loads the first page of comments sorted Newest first ({@link #getCommentsKey()} is Top
++     * comments). Null when YouTube offers no sort.
++     */
++    default String getNewestCommentsKey() {
++        return null;
++    }
+     boolean isUpcoming();
+     String getChannelId();
+     String getParams();
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/app/AppService.java b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/app/AppService.java
+index 80664e5..761c9eb 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/app/AppService.java
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/app/AppService.java
+@@ -24,6 +24,7 @@ public class AppService {
+     private static AppService sInstance;
+     private final AppServiceCore mAppServiceCore;
+     private String mClientPlaybackNonce;
++    private boolean mKeepClientPlaybackNonce;
+ 
+     private AppService() {
+         mAppServiceCore = new AppServiceCoreCached();
+@@ -157,9 +158,17 @@ public class AppService {
+     }
+ 
+     public void resetClientPlaybackNonce() {
++        if (mKeepClientPlaybackNonce) {
++            return; // a video info fetched ahead of time: the playing video keeps its nonce
++        }
+         mClientPlaybackNonce = null;
+     }
+ 
++    /** While set, fetching a video info doesn't start a new nonce (the info is for later, see FormatInfoWrapper) */
++    public void setKeepClientPlaybackNonce(boolean keep) {
++        mKeepClientPlaybackNonce = keep;
++    }
++
+     /**
+      * Constant used in {@link AuthApi}
+      */
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/BrowseService2.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/BrowseService2.kt
+index ad4bafa..bcf7ffe 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/BrowseService2.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/browse/v2/BrowseService2.kt
+@@ -14,6 +14,8 @@ import com.liskovsoft.youtubeapi.next.v2.gen.getItems
+ import com.liskovsoft.youtubeapi.next.v2.gen.getContinuationToken
+ import com.liskovsoft.youtubeapi.next.v2.gen.getShelves
+ 
++private val SHORTS_POOL = java.util.concurrent.Executors.newFixedThreadPool(6)
++
+ internal open class BrowseService2 {
+     private val mBrowseApi = RetrofitHelper.create(BrowseApi::class.java)
+ 
+@@ -99,6 +101,11 @@ internal open class BrowseService2 {
+         return getSubscribedChannelsTV() ?: getSubscribedChannelsWeb()
+     }
+ 
++    /** Phone: the web guide's channels carry their channel ids (new video notifications read the channels' feeds) */
++    fun getSubscribedChannelsWithIds(): MediaGroup? {
++        return getSubscribedChannelsWeb()
++    }
++
+     private fun getSubscribedChannelsWeb(): MediaGroup? {
+         val options = MediaGroupOptions.create(MediaGroup.TYPE_CHANNEL_UPLOADS)
+         val guideResult = mBrowseApi.getGuideResult(PostDataHelper.createQueryWeb(""))
+@@ -140,7 +147,64 @@ internal open class BrowseService2 {
+     }
+ 
+     fun getShorts2(): MediaGroup? {
+-        return getShortsWeb()
++        return getShortsWeb(isSigned())
++    }
++
++    /** Phone: the Shorts feed is the account's own (as in the YouTube app) when signed in; the general one otherwise */
++    private fun isSigned(): Boolean {
++        return try {
++            com.liskovsoft.youtubeapi.service.YouTubeSignInService.instance().isSigned
++        } catch (e: Exception) {
++            false
++        }
++    }
++
++    /** The feed being continued was loaded with the account (its next pages are asked for the same way) */
++    @Volatile private var mShortsAuth = false
++    /** The subscriptions' latest Shorts still to be mixed into the next pages (one after every two of the feed) */
++    private val mPendingSubShorts = java.util.Collections.synchronizedList(mutableListOf<MediaItem?>())
++    /** reel_item_watch params of a Short opened in the Shorts player (its sequence follows it) */
++    private val SEEDED_PARAMS = "CA8%3D"
++
++    /**
++     * Phone: just the first Short (one request) so playback starts right away.
++     * The rest of the feed arrives as an ordinary continuation of this group.
++     */
++    fun getShortsFirst(): MediaGroup? {
++        // (Signed in, the phone builds a personal feed itself: its channels' Shorts and getShortsFrom)
++        mShortsAuth = false
++        mPendingSubShorts.clear()
++        val first = RetrofitHelper.get(mBrowseApi.getReelResult(BrowseApiHelper.getReelQuery()), false)
++
++        return first?.let { firstItem ->
++            ShortsMediaGroup(mutableListOf<MediaItem?>(ShortsMediaItem(null, firstItem)), firstItem.getContinuationToken(),
++                MediaGroupOptions.create(MediaGroup.TYPE_SHORTS))
++        }
++    }
++
++    /**
++     * Phone: the Shorts that follow this one in the Shorts player (YouTube's sequence for it), first page and next
++     * pages. With the account when signed in, else without.
++     */
++    fun getShortsFrom(videoId: String?): MediaGroup? {
++        if (videoId == null) {
++            return null
++        }
++        val signed = isSigned()
++        var auth = signed
++        var seeded = RetrofitHelper.get(mBrowseApi.getReelResult(BrowseApiHelper.getReelDetailsQuery(AppClient.WEB, videoId, SEEDED_PARAMS)), auth)
++        if (seeded == null && signed) {
++            auth = false
++            seeded = RetrofitHelper.get(mBrowseApi.getReelResult(BrowseApiHelper.getReelDetailsQuery(AppClient.WEB, videoId, SEEDED_PARAMS)), false)
++        }
++        val token = seeded?.getContinuationToken()
++        android.util.Log.d("PhoneShorts", "following $videoId: " + (if (token == null) "none" else if (auth) "yes (account)" else "yes"))
++        if (token == null) {
++            return null
++        }
++        mShortsAuth = auth
++        mPendingSubShorts.clear()
++        return continueShortsWeb(token, auth) ?: if (auth) continueShortsWeb(token, false) else null
+     }
+ 
+     private fun getShortsWeb(auth: Boolean = false): MediaGroup? {
+@@ -243,20 +307,25 @@ internal open class BrowseService2 {
+ 
+         val continuation = mBrowseApi?.getReelContinuationResult(BrowseApiHelper.getReelContinuationQuery(AppClient.WEB, continuationKey))
+ 
+-        return RetrofitHelper.get(continuation, auth)?.let {
++        return RetrofitHelper.get(continuation, auth)?.let { sequence ->
++            // One details request per Short: run them side by side instead of one after another
++            val entries = sequence.getItems()?.filter { it?.videoId != null && it.params != null } ?: emptyList()
++            val futures = entries.map { entry ->
++                SHORTS_POOL.submit<MediaItem?> {
++                    val details = mBrowseApi?.getReelResult(BrowseApiHelper.getReelDetailsQuery(AppClient.WEB, entry!!.videoId!!, entry.params!!))
++                    RetrofitHelper.get(details, auth)?.let { info -> ShortsMediaItem(entry, info) }
++                }
++            }
+             val result = mutableListOf<MediaItem?>()
+-
+-            it.getItems()?.forEach {
+-                if (it?.videoId != null && it.params != null) {
+-                    val details = mBrowseApi?.getReelResult(BrowseApiHelper.getReelDetailsQuery(AppClient.WEB, it.videoId, it.params))
+-
+-                    RetrofitHelper.get(details, auth)?.let {
+-                            info -> result.add(ShortsMediaItem(it, info))
+-                    }
++            futures.forEach { future ->
++                try {
++                    future.get(20, java.util.concurrent.TimeUnit.SECONDS)?.let { result.add(it) }
++                } catch (e: Exception) {
++                    // skip a Short whose details failed
+                 }
+             }
+ 
+-            ShortsMediaGroup(result, it.getContinuationToken(), MediaGroupOptions.create(MediaGroup.TYPE_SHORTS))
++            ShortsMediaGroup(result, sequence.getContinuationToken(), MediaGroupOptions.create(MediaGroup.TYPE_SHORTS))
+         }
+     }
+ 
+@@ -423,7 +492,7 @@ internal open class BrowseService2 {
+ 
+     fun continueGroup(group: MediaGroup?): MediaGroup? {
+         return when (group) {
+-            is ShortsMediaGroup -> continueShortsWeb(group.nextPageKey)
++            is ShortsMediaGroup -> continueShortsPhone(group.nextPageKey)
+             is ShelfSectionMediaGroup -> continueGroupTV(group)
+             is BrowseMediaGroupTV, is MergedMediaGroup -> continueGroupTV(group)
+             is WatchNexContinuationMediaGroup -> continueGroupTV(group)
+@@ -580,6 +649,39 @@ internal open class BrowseService2 {
+         }
+     }
+ 
++    /**
++     * Phone: the feed's next page, asked for as its first one was (with the account when signed in). Into the second
++     * page go the latest Shorts of subscribed channels, one after every two of the feed, as the YouTube app mixes them.
++     */
++    private fun continueShortsPhone(continuationKey: String?): MediaGroup? {
++        val auth = mShortsAuth
++        val page = continueShortsWeb(continuationKey, auth) ?: if (auth) continueShortsWeb(continuationKey, false) else null
++
++        if (page == null || mPendingSubShorts.isEmpty()) {
++            return page
++        }
++
++        val seen = page.mediaItems?.mapNotNull { it?.videoId }?.toMutableSet() ?: mutableSetOf()
++        val merged = mutableListOf<MediaItem?>()
++        page.mediaItems?.forEachIndexed { index, item ->
++            merged.add(item)
++            if (index % 2 == 1) {
++                synchronized(mPendingSubShorts) {
++                    while (mPendingSubShorts.isNotEmpty()) {
++                        val sub = mPendingSubShorts.removeAt(0)
++                        val id = sub?.videoId
++                        if (id != null && seen.add(id)) {
++                            merged.add(sub)
++                            break
++                        }
++                    }
++                }
++            }
++        }
++
++        return ShortsMediaGroup(merged, page.nextPageKey, MediaGroupOptions.create(MediaGroup.TYPE_SHORTS))
++    }
++
+     private fun getSubscribedShortsWeb(): List<MediaItem?>? {
+         val browseResult = mBrowseApi.getBrowseResult(BrowseApiHelper.getSubscriptionsQuery(AppClient.WEB))
+ 
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/chat/LiveChatWriter.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/chat/LiveChatWriter.kt
+new file mode 100644
+index 0000000..61e1a20
+--- /dev/null
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/chat/LiveChatWriter.kt
+@@ -0,0 +1,665 @@
++package com.liskovsoft.youtubeapi.chat
++
++import com.google.gson.Gson
++import com.google.gson.JsonElement
++import com.google.gson.JsonObject
++import com.liskovsoft.googlecommon.common.converters.gson.WithGson
++import com.liskovsoft.googlecommon.common.helpers.RetrofitHelper
++import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper
++import okio.Buffer
++import retrofit2.Call
++import com.liskovsoft.youtubeapi.common.helpers.AppClient
++import retrofit2.http.Body
++import retrofit2.http.Header
++import retrofit2.http.Headers
++import retrofit2.http.POST
++import java.net.URLEncoder
++import java.util.UUID
++
++@WithGson
++internal interface LiveChatWriteApi {
++    @Headers("Content-Type: application/json")
++    @POST("https://www.youtube.com/youtubei/v1/live_chat/get_live_chat")
++    fun getLiveChatJson(@Body chatQuery: String, @Header("User-Agent") userAgent: String): Call<JsonObject?>
++
++    @Headers("Content-Type: application/json")
++    @POST("https://www.youtube.com/youtubei/v1/live_chat/send_message")
++    fun sendMessage(@Body sendQuery: String, @Header("User-Agent") userAgent: String): Call<JsonObject?>
++}
++
++/**
++ * Phone: writing in a stream's live chat, as the signed-in user. YouTube's chat gives the params to send with
++ * (sendLiveChatMessageEndpoint) to those who may chat, or says why they can't (e.g. Subscribers-only mode); when it
++ * gives neither, they're built the way YouTube's web client does ({1: {5: {1: channelId, 2: videoId}}, 2: 1, 3: 4}).
++ */
++object LiveChatWriter {
++    private val mApi = RetrofitHelper.create(LiveChatWriteApi::class.java)
++    private val mParams = HashMap<String, String>()
++
++    class CantChatException(message: String) : Exception(message)
++
++    /**
++     * The YouTube website login (its cookies), from the app's chat sign-in. YouTube only takes chat messages from
++     * a website session: with it, the chat is read and written as the website (SAPISIDHASH), as YouTube.js does.
++     */
++    @JvmStatic
++    @Volatile
++    var webCookie: String? = null
++        set(value) {
++            field = value
++            synchronized(mParams) { mParams.clear() }
++        }
++
++    /** The sign-in was refused (expired, signed out elsewhere): the app asks to sign in again */
++    class SignInNeededException(message: String) : Exception(message)
++
++    @JvmStatic
++    fun hasWebLogin(): Boolean = !webCookie.isNullOrEmpty()
++
++    /**
++     * Which of the login's channels writes (a Google account can have several): its page id, or null for the
++     * account's main channel. Sent as the website does (X-Goog-PageId, context.user.onBehalfOfUser).
++     */
++    @JvmStatic
++    @Volatile
++    var webPageId: String? = null
++        set(value) {
++            field = value
++            synchronized(mParams) { mParams.clear() }
++        }
++
++    /** One of the login's channels */
++    class WebChannel(@JvmField val name: String, @JvmField val handle: String?, @JvmField val photo: String?,
++                     @JvmField val pageId: String?, @JvmField val selected: Boolean)
++
++    /** The login's channels (account/accounts_list, the website's channel switcher) */
++    @JvmStatic
++    fun channels(): List<WebChannel> {
++        val body = JsonObject().apply {
++            add("context", JsonObject().apply { add("client", webClient()) }) // (the account itself, not a channel)
++            addProperty("requestType", "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER")
++            addProperty("callCircumstance", "SWITCHING_USERS_FULL")
++        }
++        var raw = ""
++        val answer = webCall("account/accounts_list", body, false).use { response ->
++            val text = response.body()?.string() ?: ""
++            raw = text
++            com.liskovsoft.sharedutils.mylogger.Log.d("LiveChatWriter", "accounts_list: " + response.code() + " " + text.take(2000))
++            if (!response.isSuccessful) {
++                val json = try { com.google.gson.JsonParser().parse(text).asJsonObject } catch (e: Exception) { JsonObject() }
++                throw CantChatException("YouTube's channel list: " + apiError(json, response.code()))
++            }
++            com.google.gson.JsonParser().parse(text).asJsonObject
++        }
++        val result = ArrayList<WebChannel>()
++        // (the channel switcher's items: accountItemRenderer now, accountItem before)
++        val onItem: (JsonObject) -> Unit = { item ->
++            val name = text(item.get("accountName"))
++            val handle = text(item.get("channelHandle")) ?: text(item.get("accountByline"))
++            val photo = item.getAsJsonObject("accountPhoto")?.getAsJsonArray("thumbnails")?.lastOrNull()
++                ?.asJsonObject?.get("url")?.asString
++            val pageId = find(item, "pageId")?.asString
++            val selected = item.get("isSelected")?.asBoolean ?: false
++            if (name != null && result.none { it.name == name && it.pageId == pageId }) {
++                result.add(WebChannel(name, handle, photo, pageId, selected))
++            }
++        }
++        collect(answer, "accountItemRenderer", onItem)
++        collect(answer, "accountItem", onItem)
++        if (result.isEmpty()) {
++            throw CantChatException("YouTube's channel list had no channels: " + raw.take(300))
++        }
++        return result
++    }
++
++    // region Deleting one's own messages
++
++    /** Messages sent from here: their id, and the params of their menu (Delete is in it) */
++    private val mOwn = LinkedHashMap<String, String>()
++
++    @JvmStatic
++    fun canDelete(messageId: String?): Boolean = messageId != null && synchronized(mOwn) { mOwn.containsKey(messageId) }
++
++    /** Deletes a message sent from here (blocking): its menu, then the menu's Delete */
++    @JvmStatic
++    fun delete(messageId: String) {
++        val menuParams = synchronized(mOwn) { mOwn[messageId] } ?: throw CantChatException("Not your message")
++        val menu = webCall("live_chat/get_item_context_menu", JsonObject().apply {
++            add("context", webContext())
++            addProperty("params", menuParams)
++        }).use { response ->
++            val text = response.body()?.string() ?: ""
++            if (!response.isSuccessful) {
++                throw CantChatException("menu: ${response.code()}")
++            }
++            com.google.gson.JsonParser().parse(text).asJsonObject
++        }
++        // The menu's Delete (an icon DELETE, or the text), else its only moderation action
++        var deleteParams: String? = null
++        collect(menu, "menuServiceItemRenderer") { item ->
++            val endpoint = find(item, "moderateLiveChatEndpoint")?.asJsonObject ?: return@collect
++            val icon = item.getAsJsonObject("icon")?.get("iconType")?.asString ?: ""
++            val label = text(item.get("text")) ?: ""
++            if (deleteParams == null || icon.contains("DELETE") || label.contains("Delete", true)) {
++                deleteParams = endpoint.get("params")?.asString ?: deleteParams
++            }
++        }
++        val params = deleteParams ?: throw CantChatException("No Delete in the message's menu")
++        webCall("live_chat/moderate", JsonObject().apply {
++            add("context", webContext())
++            addProperty("params", params)
++        }).use { response ->
++            if (!response.isSuccessful) {
++                throw CantChatException("delete: ${response.code()}")
++            }
++        }
++        synchronized(mOwn) { mOwn.remove(messageId) }
++    }
++
++    /** The message last posted, as YouTube shows it: {id, author, photo, text} (the app shows it at once) */
++    @JvmStatic
++    @Volatile
++    var lastSent: Array<String>? = null
++        private set
++
++    /** The message just sent, from YouTube's answer: its id and menu, so it can be deleted */
++    private fun rememberSent(answer: String) {
++        try {
++            val json = com.google.gson.JsonParser().parse(answer).asJsonObject
++            val message = find(json, "liveChatTextMessageRenderer")?.asJsonObject ?: return
++            val id = message.get("id")?.asString ?: return
++            lastSent = arrayOf(id, text(message.get("authorName")) ?: "", message.getAsJsonObject("authorPhoto")
++                ?.getAsJsonArray("thumbnails")?.lastOrNull()?.asJsonObject?.get("url")?.asString ?: "",
++                text(message.get("message")) ?: "")
++            val menu = find(message.get("contextMenuEndpoint"), "params")?.asString ?: return
++            synchronized(mOwn) {
++                mOwn[id] = menu
++                while (mOwn.size > 50) {
++                    mOwn.remove(mOwn.keys.first())
++                }
++            }
++        } catch (e: Exception) {
++            // not deletable from here then
++        }
++    }
++
++    // endregion
++
++    private fun collect(element: JsonElement?, key: String, onEach: (JsonObject) -> Unit) {
++        when {
++            element == null -> return
++            element.isJsonObject -> {
++                val obj = element.asJsonObject
++                obj.get(key)?.takeIf { it.isJsonObject }?.let { onEach(it.asJsonObject) }
++                for ((name, value) in obj.entrySet()) {
++                    if (name != key) collect(value, key, onEach)
++                }
++            }
++            element.isJsonArray -> for (value in element.asJsonArray) collect(value, key, onEach)
++        }
++    }
++
++    private fun text(element: JsonElement?): String? {
++        if (element == null || !element.isJsonObject) return null
++        val obj = element.asJsonObject
++        obj.get("simpleText")?.asString?.let { return it }
++        val runs = obj.getAsJsonArray("runs") ?: return null
++        return runs.joinToString("") { it.asJsonObject.get("text")?.asString ?: "" }.ifEmpty { null }
++    }
++
++    /**
++     * Null if the signed-in user can chat here, else YouTube's reason (blocking: not for the UI thread). The chat is
++     * asked for as the TV app and as the website: the TV's answer often carries neither the send params nor the
++     * reason one can't (e.g. Subscribers-only mode); the website's does.
++     */
++    @JvmStatic
++    fun whyNot(chatKey: String): String? {
++        if (hasWebLogin()) {
++            // As the website, signed in: its answer has the send params, or why one can't write
++            val chat = try { fetchWeb(chatKey) } catch (e: Exception) { null }
++            if (chat != null) {
++                find(chat, "sendLiveChatMessageEndpoint")?.asJsonObject?.get("params")?.asString?.let {
++                    synchronized(mParams) { mParams[chatKey] = it }
++                    return null
++                }
++                restriction(chat)?.let { return it }
++            }
++            return null
++        }
++        var reason: String? = null
++        // As the Android app asks for it (bare context): its answer says whether this account may write here
++        try {
++            val chat = fetchClean(chatKey, "ANDROID")
++            if (chat != null) {
++                find(chat, "sendLiveChatMessageEndpoint")?.asJsonObject?.get("params")?.asString?.let {
++                    synchronized(mParams) { mParams[chatKey] = it }
++                    return null
++                }
++                reason = restriction(chat)
++            }
++        } catch (e: Exception) {
++            // the other ways below
++        }
++        for (client in CLIENTS) {
++            val chat = try { fetch(chatKey, client) } catch (e: Exception) { null } ?: continue
++            find(chat, "sendLiveChatMessageEndpoint")?.asJsonObject?.get("params")?.asString?.let {
++                synchronized(mParams) { mParams[chatKey] = it }
++                return null
++            }
++            reason = reason ?: restriction(chat)
++        }
++        return reason
++    }
++
++    /**
++     * Sends a message (blocking); throws with YouTube's reason if it can't. The params the chat gave, else built ones
++     * (as the website encodes them, then once encoded), each sent as the TV app, then as the website: the first that
++     * YouTube takes.
++     */
++    @JvmStatic
++    fun send(chatKey: String, videoId: String, channelId: String?, text: String) {
++        if (hasWebLogin()) {
++            sendWeb(chatKey, videoId, channelId, text)
++            return
++        }
++        if (synchronized(mParams) { mParams[chatKey] } == null) {
++            whyNot(chatKey)?.let { throw CantChatException(it) }
++        }
++        val candidates = LinkedHashSet<String>()
++        synchronized(mParams) { mParams[chatKey] }?.let { candidates.add(it) }
++        if (channelId != null) {
++            candidates.add(buildParams(channelId, videoId)) // as YouTube's web client (and YouTube.js) encode them
++        }
++        if (candidates.isEmpty()) {
++            throw CantChatException("Chat isn't open (no channel)")
++        }
++        // Sent as YouTube's Android app (signed in with a token like this app's), the website, then the TV app,
++        // each with its own User-Agent: the first YouTube takes. All the refusals are kept for the message.
++        val errors = LinkedHashMap<String, String>()
++        // First as YouTube's website does it (and YouGlideTube, YouTube.js): a bare WEB context with the website's
++        // headers, the sign-in as is; then as the Android app the same way
++        for (client in listOf("WEB", "ANDROID")) {
++            for (params in candidates) {
++                try {
++                    sendClean(client, params, text)
++                    synchronized(mParams) { mParams[chatKey] = params }
++                    return
++                } catch (e: Exception) {
++                    errors["$client clean"] = e.message ?: e.javaClass.simpleName
++                }
++            }
++        }
++        // YouTube's public API for live chat (liveChatMessages.insert), with the same sign-in
++        try {
++            sendWithDataApi(videoId, text)
++            return
++        } catch (e: Exception) {
++            errors["API"] = e.message ?: e.javaClass.simpleName
++        }
++        for (params in candidates) {
++            for (client in CLIENTS) {
++                val body = "\"params\":\"$params\",\"richMessage\":{\"textSegments\":[{\"text\":${Gson().toJson(text)}}]}," +
++                        "\"clientMessageId\":\"${UUID.randomUUID()}\""
++                try {
++                    val answer = RetrofitHelper.getWithErrors(mApi.sendMessage(query(body, client), client.userAgent))
++                    if (answer != null) {
++                        synchronized(mParams) { mParams[chatKey] = params }
++                        return
++                    }
++                    errors[client.name] = "no answer"
++                } catch (e: Exception) {
++                    errors[client.name] = e.message ?: e.javaClass.simpleName
++                }
++            }
++        }
++        val details = errors.entries.joinToString("\n") { "${it.key}: ${it.value}" }
++        if (errors["ANDROID clean"]?.contains("failedPrecondition") == true) {
++            // The message itself was fine: YouTube doesn't let this account write in this chat
++            throw CantChatException("YouTube didn't let this account write in this chat. It may be for subscribers or " +
++                    "members only, or in slow mode.\n\n$details")
++        }
++        throw CantChatException(details)
++    }
++
++    private val CLIENTS = listOf(AppClient.ANDROID, AppClient.WEB, AppClient.TV)
++
++    // region As the website, with its login
++
++    private const val ORIGIN = "https://www.youtube.com"
++    private const val WEB_VERSION = "2.20260710.06.00"
++    private const val WEB_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
++
++    private fun sendWeb(chatKey: String, videoId: String, channelId: String?, text: String) {
++        var params = synchronized(mParams) { mParams[chatKey] }
++        if (params == null) {
++            whyNot(chatKey)?.let { throw CantChatException(it) }
++            params = synchronized(mParams) { mParams[chatKey] }
++                ?: channelId?.let { buildParams(it, videoId) }
++                ?: throw CantChatException("Chat isn't open")
++        }
++        val body = JsonObject().apply {
++            add("context", webContext())
++            add("richMessage", JsonObject().apply {
++                add("textSegments", com.google.gson.JsonArray().apply {
++                    add(JsonObject().apply { addProperty("text", text) })
++                })
++            })
++            addProperty("clientMessageId", UUID.randomUUID().toString())
++            addProperty("params", params)
++        }
++        webCall("live_chat/send_message", body).use { response ->
++            val answer = response.body()?.string() ?: ""
++            if (response.code() == 401 || response.code() == 403) {
++                throw SignInNeededException("Signed out of YouTube: sign in to chat again")
++            }
++            if (!response.isSuccessful) {
++                val json = try { com.google.gson.JsonParser().parse(answer).asJsonObject } catch (e: Exception) { JsonObject() }
++                throw CantChatException(apiError(json, response.code()))
++            }
++            com.liskovsoft.sharedutils.mylogger.Log.d("LiveChatWriter", "send_message as " + (webPageId ?: "main channel") +
++                    ": " + response.code() + " " + answer.take(1500))
++            if (answer.contains("runAttestationCommand") && !answer.contains("addChatItemAction")) {
++                throw CantChatException("YouTube asked for a check before taking the message")
++            }
++            if (!answer.contains("addChatItemAction")) {
++                // An OK that posted nothing: say what YouTube said instead of pretending it went
++                val said = try {
++                    val json = com.google.gson.JsonParser().parse(answer).asJsonObject
++                    text(find(json, "errorMessage")?.let { find(it, "text") ?: it }) ?: text(find(json, "text"))
++                } catch (e: Exception) { null }
++                throw CantChatException("YouTube didn't post it" + (if (webPageId != null) " (as the chosen channel)" else "") +
++                        ": " + (said ?: answer.take(300).ifEmpty { "empty answer" }))
++            }
++            rememberSent(answer)
++        }
++    }
++
++    private fun fetchWeb(chatKey: String): JsonObject? {
++        val body = JsonObject().apply {
++            add("context", webContext())
++            addProperty("continuation", chatKey)
++        }
++        webCall("live_chat/get_live_chat", body).use { response ->
++            val answer = response.body()?.string() ?: return null
++            return if (response.isSuccessful) com.google.gson.JsonParser().parse(answer).asJsonObject else null
++        }
++    }
++
++    /** The website's context, as the chosen channel */
++    private fun webContext(): JsonObject = JsonObject().apply {
++        add("client", webClient())
++        webPageId?.let { page -> add("user", JsonObject().apply { addProperty("onBehalfOfUser", page) }) }
++    }
++
++    private fun webClient(): JsonObject = JsonObject().apply {
++        addProperty("clientName", "WEB")
++        addProperty("clientVersion", WEB_VERSION)
++        addProperty("hl", "en")
++        addProperty("gl", "US")
++    }
++
++    /** A youtubei call as the signed-in website: its cookies and the SAPISIDHASH proof made from them */
++    private fun webCall(endpoint: String, body: JsonObject, asChannel: Boolean = true): okhttp3.Response {
++        val cookie = webCookie ?: throw SignInNeededException("Sign in to chat")
++        val sapisid = cookieValue(cookie, "SAPISID") ?: cookieValue(cookie, "__Secure-3PAPISID")
++            ?: throw SignInNeededException("Sign in to chat")
++        val time = System.currentTimeMillis() / 1000
++        val hash = sha1("$time $sapisid $ORIGIN")
++        val request = okhttp3.Request.Builder()
++            .url("https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false")
++            .header("User-Agent", WEB_AGENT)
++            .header("Cookie", cookie)
++            .apply { if (asChannel) webPageId?.let { header("X-Goog-PageId", it) } }
++            .header("Authorization", "SAPISIDHASH ${time}_$hash")
++            .header("X-Origin", ORIGIN)
++            .header("Origin", ORIGIN)
++            .header("Referer", "$ORIGIN/")
++            .header("X-YouTube-Client-Name", "1")
++            .header("X-YouTube-Client-Version", WEB_VERSION)
++            .header("X-Goog-AuthUser", "0")
++            .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), body.toString()))
++            .build()
++        // A plain client: not the library's (it would add the TV sign-in and its API key)
++        return com.liskovsoft.sharedutils.okhttp.OkHttpManager.instance().client.newCall(request).execute()
++    }
++
++    private fun cookieValue(cookie: String, name: String): String? = cookie.split(";")
++        .map { it.trim() }
++        .firstOrNull { it.startsWith("$name=") }
++        ?.substringAfter("=")
++
++    private fun sha1(text: String): String =
++        java.security.MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8))
++            .joinToString("") { "%02x".format(it) }
++
++    // endregion
++
++    /** get_live_chat as YouTube's own app asks for it (bare context, its headers) */
++    private fun fetchClean(chatKey: String, client: String): JsonObject? {
++        val body = JsonObject().apply {
++            add("context", JsonObject().apply { add("client", cleanClient(client)) })
++            addProperty("continuation", chatKey)
++        }
++        cleanCall("get_live_chat", client, body).use { response ->
++            val answer = response.body()?.string() ?: return null
++            return if (response.isSuccessful) com.google.gson.JsonParser().parse(answer).asJsonObject else null
++        }
++    }
++
++    private fun cleanClient(client: String): JsonObject {
++        val web = client == "WEB"
++        return JsonObject().apply {
++            addProperty("clientName", client)
++            addProperty("clientVersion", if (web) "2.20260710.06.00" else "19.44.38")
++            addProperty("hl", "en")
++            addProperty("gl", "US")
++            com.liskovsoft.youtubeapi.app.AppService.instance().visitorData?.let { addProperty("visitorData", it) }
++            if (!web) {
++                addProperty("osName", "Android")
++                addProperty("osVersion", "11")
++                addProperty("androidSdkVersion", 30)
++            }
++        }
++    }
++
++    private fun cleanCall(endpoint: String, client: String, body: JsonObject): okhttp3.Response {
++        val web = client == "WEB"
++        val version = if (web) "2.20260710.06.00" else "19.44.38"
++        val agent = if (web) "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
++            else "com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip"
++        val visitor = com.liskovsoft.youtubeapi.app.AppService.instance().visitorData
++        val request = okhttp3.Request.Builder()
++            .url("https://www.youtube.com/youtubei/v1/live_chat/$endpoint?prettyPrint=false")
++            .header("User-Agent", agent)
++            .header("X-YouTube-Client-Name", if (web) "1" else "3")
++            .header("X-YouTube-Client-Version", version)
++            .header("X-Goog-Api-Format-Version", "1")
++            .apply {
++                if (web) {
++                    header("X-Origin", "https://www.youtube.com")
++                    header("Origin", "https://www.youtube.com")
++                    header("Referer", "https://www.youtube.com/")
++                }
++                visitor?.let { header("X-Goog-Visitor-Id", it) }
++            }
++            .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), body.toString()))
++            .build()
++        // The library's client: it adds the sign-in (Authorization) to youtubei requests
++        return com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper.client.newCall(request).execute()
++    }
++
++    /** send_message with only what YouTube's own clients put in the request (no player fields), and their headers */
++    private fun sendClean(client: String, params: String, text: String) {
++        val web = client == "WEB"
++        val version = if (web) "2.20260710.06.00" else "19.44.38"
++        val agent = if (web) "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
++            else "com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip"
++        val visitor = com.liskovsoft.youtubeapi.app.AppService.instance().visitorData
++        val clientJson = JsonObject().apply {
++            addProperty("clientName", client)
++            addProperty("clientVersion", version)
++            addProperty("hl", "en")
++            addProperty("gl", "US")
++            visitor?.let { addProperty("visitorData", it) }
++            if (!web) {
++                addProperty("osName", "Android")
++                addProperty("osVersion", "11")
++                addProperty("androidSdkVersion", 30)
++            }
++        }
++        val body = JsonObject().apply {
++            add("context", JsonObject().apply { add("client", clientJson) })
++            add("richMessage", JsonObject().apply {
++                add("textSegments", com.google.gson.JsonArray().apply {
++                    add(JsonObject().apply { addProperty("text", text) })
++                })
++            })
++            addProperty("clientMessageId", UUID.randomUUID().toString())
++            addProperty("params", params)
++        }
++        val request = okhttp3.Request.Builder()
++            .url("https://www.youtube.com/youtubei/v1/live_chat/send_message?prettyPrint=false")
++            .header("User-Agent", agent)
++            .header("X-YouTube-Client-Name", if (web) "1" else "3")
++            .header("X-YouTube-Client-Version", version)
++            .header("X-Goog-Api-Format-Version", "1")
++            .apply {
++                if (web) {
++                    header("X-Origin", "https://www.youtube.com")
++                    header("Origin", "https://www.youtube.com")
++                    header("Referer", "https://www.youtube.com/")
++                }
++                visitor?.let { header("X-Goog-Visitor-Id", it) }
++            }
++            .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json"), body.toString()))
++            .build()
++        // The library's client: it adds the sign-in (Authorization) to youtubei requests
++        com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper.client.newCall(request).execute().use { response ->
++            val answer = response.body()?.string() ?: ""
++            if (!response.isSuccessful) {
++                val json = try { com.google.gson.JsonParser().parse(answer).asJsonObject } catch (e: Exception) { JsonObject() }
++                throw CantChatException(apiError(json, response.code()))
++            }
++            if (answer.contains("runAttestationCommand") && !answer.contains("addChatItemAction")) {
++                throw CantChatException("YouTube asked for a check (attestation)")
++            }
++        }
++    }
++
++    /** YouTube Data API v3: the stream's chat id (videos.list), then the message (liveChatMessages.insert) */
++    private fun sendWithDataApi(videoId: String, text: String) {
++        val auth = com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper.authHeaders["Authorization"]
++            ?: throw CantChatException("not signed in")
++        val http = com.liskovsoft.sharedutils.okhttp.OkHttpManager.instance().client
++        val video = okhttp3.Request.Builder()
++            .url("https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=$videoId")
++            .header("Authorization", auth)
++            .build()
++        val chatId = http.newCall(video).execute().use { response ->
++            val body = response.body()?.string() ?: ""
++            val json = com.google.gson.JsonParser().parse(body).asJsonObject
++            if (!response.isSuccessful) {
++                throw CantChatException(apiError(json, response.code()))
++            }
++            json.getAsJsonArray("items")?.firstOrNull()?.asJsonObject
++                ?.getAsJsonObject("liveStreamingDetails")?.get("activeLiveChatId")?.asString
++                ?: throw CantChatException("no live chat id")
++        }
++        val message = JsonObject().apply {
++            add("snippet", JsonObject().apply {
++                addProperty("liveChatId", chatId)
++                addProperty("type", "textMessageEvent")
++                add("textMessageDetails", JsonObject().apply { addProperty("messageText", text) })
++            })
++        }
++        val insert = okhttp3.Request.Builder()
++            .url("https://www.googleapis.com/youtube/v3/liveChat/messages?part=snippet")
++            .header("Authorization", auth)
++            .post(okhttp3.RequestBody.create(okhttp3.MediaType.parse("application/json; charset=utf-8"), message.toString()))
++            .build()
++        http.newCall(insert).execute().use { response ->
++            if (!response.isSuccessful) {
++                val body = response.body()?.string() ?: ""
++                val json = try { com.google.gson.JsonParser().parse(body).asJsonObject } catch (e: Exception) { JsonObject() }
++                throw CantChatException(apiError(json, response.code()))
++            }
++        }
++    }
++
++    private fun apiError(json: JsonObject, code: Int): String {
++        val error = json.getAsJsonObject("error")
++        val reason = error?.getAsJsonArray("errors")?.firstOrNull()?.asJsonObject?.get("reason")?.asString
++        val message = error?.get("message")?.asString
++        return "$code ${reason ?: ""} ${message ?: ""}".trim()
++    }
++
++    private fun query(body: String, client: AppClient): String = when (client) {
++        AppClient.ANDROID -> PostDataHelper.createQueryAndroid(body)
++        AppClient.WEB -> PostDataHelper.createQueryWeb(body)
++        else -> PostDataHelper.createQueryTV(body)
++    }
++
++    private fun fetch(chatKey: String, client: AppClient): JsonObject? =
++        RetrofitHelper.get(mApi.getLiveChatJson(query("\"continuation\":\"$chatKey\"", client), client.userAgent))
++
++    private fun restriction(chat: JsonObject): String? {
++        val restricted = find(chat, "liveChatRestrictedParticipationRenderer")?.asJsonObject ?: return null
++        val runs = restricted.getAsJsonObject("message")?.getAsJsonArray("runs") ?: return "Chat isn't open"
++        return runs.joinToString("") { it.asJsonObject.get("text")?.asString ?: "" }.ifEmpty { "Chat isn't open" }
++    }
++
++    /** The first value under this key, anywhere in the answer */
++    private fun find(element: JsonElement?, key: String): JsonElement? {
++        when {
++            element == null -> return null
++            element.isJsonObject -> {
++                val obj = element.asJsonObject
++                obj.get(key)?.let { return it }
++                for ((_, value) in obj.entrySet()) {
++                    find(value, key)?.let { return it }
++                }
++            }
++            element.isJsonArray -> for (value in element.asJsonArray) {
++                find(value, key)?.let { return it }
++            }
++        }
++        return null
++    }
++
++    private fun buildParams(channelId: String, videoId: String): String {
++        val ids = Buffer().also { string(it, 1, channelId); string(it, 2, videoId) }
++        val inner = Buffer().also { message(it, 5, ids) }
++        val params = Buffer().also { message(it, 1, inner); varint(it, 2, 1); varint(it, 3, 4) }
++        val once = params.readByteString().base64()
++        return Buffer().writeUtf8(URLEncoder.encode(once, "UTF-8")).readByteString().base64()
++    }
++
++    private fun string(out: Buffer, field: Int, value: String) {
++        val utf8 = value.toByteArray(Charsets.UTF_8)
++        tag(out, field, 2)
++        writeVarint(out, utf8.size.toLong())
++        out.write(utf8)
++    }
++
++    private fun message(out: Buffer, field: Int, value: Buffer) {
++        tag(out, field, 2)
++        writeVarint(out, value.size)
++        out.writeAll(value)
++    }
++
++    private fun varint(out: Buffer, field: Int, value: Int) {
++        tag(out, field, 0)
++        writeVarint(out, value.toLong())
++    }
++
++    private fun tag(out: Buffer, field: Int, wireType: Int) = writeVarint(out, ((field shl 3) or wireType).toLong())
++
++    private fun writeVarint(out: Buffer, value: Long) {
++        var v = value
++        while (v and 0x7F.inv().toLong() != 0L) {
++            out.writeByte(((v and 0x7F) or 0x80).toInt())
++            v = v ushr 7
++        }
++        out.writeByte(v.toInt())
++    }
++}
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/chat/impl/ChatItemImpl.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/chat/impl/ChatItemImpl.kt
+index c3ea84d..0d433a4 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/chat/impl/ChatItemImpl.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/chat/impl/ChatItemImpl.kt
+@@ -1,29 +1,45 @@
+-package com.liskovsoft.youtubeapi.chat.impl
+-
+-import com.liskovsoft.mediaserviceinterfaces.data.ChatItem
+-import com.liskovsoft.youtubeapi.chat.gen.LiveChatAction
+-import com.liskovsoft.youtubeapi.common.models.gen.getOptimalResThumbnailUrl
+-import com.liskovsoft.youtubeapi.common.models.gen.getText
+-
+-internal data class ChatItemImpl(val liveChatAction: LiveChatAction): ChatItem {
+-    private val messageRenderer by lazy {
+-        liveChatAction.addChatItemAction?.item?.liveChatTextMessageRenderer ?:
+-        liveChatAction.addBannerToLiveChatCommand?.bannerRenderer?.liveChatBannerRenderer?.contents?.liveChatTextMessageRenderer
+-    }
+-
+-    override fun getId(): String? {
+-        return messageRenderer?.id
+-    }
+-
+-    override fun getMessage(): String? {
+-        return messageRenderer?.message?.getText()
+-    }
+-
+-    override fun getAuthorName(): String? {
+-        return messageRenderer?.authorName?.getText()
+-    }
+-
+-    override fun getAuthorPhoto(): String? {
+-        return messageRenderer?.authorPhoto?.getOptimalResThumbnailUrl()
+-    }
+-}
++package com.liskovsoft.youtubeapi.chat.impl
++
++import com.liskovsoft.mediaserviceinterfaces.data.ChatItem
++import com.liskovsoft.youtubeapi.chat.gen.LiveChatAction
++import com.liskovsoft.youtubeapi.common.models.gen.getOptimalResThumbnailUrl
++import com.liskovsoft.youtubeapi.common.models.gen.getText
++
++internal data class ChatItemImpl(val liveChatAction: LiveChatAction): ChatItem {
++    private val messageRenderer by lazy {
++        liveChatAction.addChatItemAction?.item?.liveChatTextMessageRenderer ?:
++        liveChatAction.addBannerToLiveChatCommand?.bannerRenderer?.liveChatBannerRenderer?.contents?.liveChatTextMessageRenderer
++    }
++
++    override fun getId(): String? {
++        return messageRenderer?.id
++    }
++
++    override fun getMessage(): String? {
++        return messageRenderer?.message?.getText()
++    }
++
++    override fun getMessageParts(): List<Array<String?>>? {
++        val runs = messageRenderer?.message?.runs ?: return null
++        if (runs.none { it?.emoji?.isCustomEmoji == true }) {
++            return null
++        }
++        return runs.mapNotNull { run ->
++            when {
++                run == null -> null
++                run.emoji?.isCustomEmoji == true -> arrayOf(run.emoji.shortcuts?.firstOrNull() ?: "",
++                    run.emoji.image?.thumbnails?.lastOrNull()?.url)
++                run.emoji != null -> arrayOf(run.emoji.emojiId ?: "", null)
++                else -> arrayOf(run.text ?: "", null)
++            }
++        }
++    }
++
++    override fun getAuthorName(): String? {
++        return messageRenderer?.authorName?.getText()
++    }
++
++    override fun getAuthorPhoto(): String? {
++        return messageRenderer?.authorPhoto?.getOptimalResThumbnailUrl()
++    }
++}
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentWriteAnswers.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentWriteAnswers.kt
+new file mode 100644
+index 0000000..e3a3c4b
+--- /dev/null
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentWriteAnswers.kt
+@@ -0,0 +1,116 @@
++package com.liskovsoft.youtubeapi.comments
++
++import com.google.gson.Gson
++import com.google.gson.JsonArray
++import com.google.gson.JsonElement
++import com.google.gson.JsonObject
++import com.liskovsoft.mediaserviceinterfaces.data.CommentItem
++import com.liskovsoft.youtubeapi.comments.gen.CommentItemWrapper
++import com.liskovsoft.youtubeapi.comments.gen.CommentRenderer
++import com.liskovsoft.youtubeapi.comments.impl.CommentItemImpl
++
++/**
++ * Phone: what YouTube answered (adapted from NewTube, MIT) to a new comment, reply or delete.
++ *
++ * The answers are read loosely on purpose. A new comment comes back inside a list mutation
++ * (actions[].listMutationCommand...commentThreadRenderer.comment.commentRenderer) next to
++ * placeholder renderers that only carry trackingParams, and a reply's is nested the same way with
++ * a different wrapper; so the comment is the first commentRenderer that has a commentId, wherever
++ * it is. Success is the actionResult's status: the top-level one for a create, the
++ * removeCommentAction's for a delete (which must say so explicitly, for the right comment). A
++ * refusal is thrown as "ErrorResponse: <YouTube's words>", the form RetrofitHelper gives an HTTP
++ * error's message, so a caller finds the reason one way.
++ */
++internal object CommentWriteAnswers {
++    private const val SUCCEEDED = "STATUS_SUCCEEDED"
++    private val gson = Gson()
++
++    /**
++     * The comment YouTube created; throws with YouTube's reason when it refused. A post YouTube
++     * reports done but does not describe comes back as an empty item (no id), never as a failure:
++     * the person would be offered a retry and post it twice.
++     */
++    fun createdComment(answer: JsonObject?): CommentItem {
++        answer ?: throw IllegalStateException("No answer")
++        val result = findFirst(answer, "actionResult") as? JsonObject
++        val status = statusOf(result)
++        if (status != null && status != SUCCEEDED) {
++            throw refusal(result, status)
++        }
++        val renderer = findCommentRenderer(answer)
++        if (renderer == null) {
++            if (status == SUCCEEDED) {
++                return CommentItemImpl(CommentItemWrapper(null, null))
++            }
++            throw IllegalStateException("No comment in the answer")
++        }
++        val comment = gson.fromJson(renderer, CommentRenderer::class.java)
++        return CommentItemImpl(CommentItemWrapper(
++            CommentItemWrapper.CommentThreadRenderer(CommentItemWrapper.CommentThreadRenderer.Comment(comment)),
++            null))
++    }
++
++    /** YouTube removed [commentId]: its removeCommentAction says so, explicitly. */
++    fun checkDeleted(answer: JsonObject?, commentId: String) {
++        answer ?: throw IllegalStateException("No answer")
++        val remove = findFirst(answer, "removeCommentAction") as? JsonObject
++        val result = (remove?.get("actionResult") ?: findFirst(answer, "actionResult")) as? JsonObject
++        val status = statusOf(result) ?: throw IllegalStateException("No result in the answer")
++        if (status != SUCCEEDED) {
++            throw refusal(result, status)
++        }
++        val removed = remove?.get("commentId")?.takeIf { it.isJsonPrimitive }?.asString
++        if (removed != null && removed != commentId) {
++            throw IllegalStateException("The answer names another comment")
++        }
++    }
++
++    private fun statusOf(result: JsonObject?): String? =
++        result?.get("status")?.takeIf { it.isJsonPrimitive }?.asString
++
++    private fun refusal(result: JsonObject?, status: String) =
++        IllegalStateException("ErrorResponse: " + ((result?.let { feedback(it) }) ?: status))
++
++    /** "Comment added", "Comment deleted", or YouTube's reason for refusing. */
++    private fun feedback(result: JsonObject): String? {
++        val runs = (result.get("feedbackText") as? JsonObject)?.get("runs") as? JsonArray ?: return null
++        val text = runs.mapNotNull { (it as? JsonObject)?.get("text")?.takeIf { t -> t.isJsonPrimitive }?.asString }
++            .joinToString("")
++        return text.ifEmpty { null }
++    }
++
++    private fun findCommentRenderer(node: JsonElement?): JsonObject? {
++        when (node) {
++            is JsonObject -> {
++                val renderer = node.get("commentRenderer") as? JsonObject
++                if (renderer != null && renderer.has("commentId")) {
++                    return renderer
++                }
++                for ((_, value) in node.entrySet()) {
++                    findCommentRenderer(value)?.let { return it }
++                }
++            }
++            is JsonArray -> for (value in node) {
++                findCommentRenderer(value)?.let { return it }
++            }
++            else -> {}
++        }
++        return null
++    }
++
++    private fun findFirst(node: JsonElement?, key: String): JsonElement? {
++        when (node) {
++            is JsonObject -> {
++                node.get(key)?.let { return it }
++                for ((_, value) in node.entrySet()) {
++                    findFirst(value, key)?.let { return it }
++                }
++            }
++            is JsonArray -> for (value in node) {
++                findFirst(value, key)?.let { return it }
++            }
++            else -> {}
++        }
++        return null
++    }
++}
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApi.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApi.kt
+index 4a17eac..329bfa7 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApi.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApi.kt
+@@ -1,5 +1,6 @@
+ package com.liskovsoft.youtubeapi.comments
+ 
++import com.google.gson.JsonObject
+ import com.liskovsoft.youtubeapi.comments.gen.CommentsResult
+ import com.liskovsoft.googlecommon.common.converters.gson.WithGson
+ import retrofit2.Call
+@@ -16,4 +17,19 @@ internal interface CommentsApi {
+     @Headers("Content-Type: application/json")
+     @POST("https://www.youtube.com/youtubei/v1/comment/perform_comment_action")
+     fun commentAction(@Body actionQuery: String): Call<Void?>
++
++    // Phone: writing comments. The answers are read loosely (CommentWriteAnswers): YouTube nests the new comment
++    // differently in each, and only its commentRenderer and actionResult matter.
++
++    @Headers("Content-Type: application/json")
++    @POST("https://www.youtube.com/youtubei/v1/comment/create_comment")
++    fun createComment(@Body createQuery: String): Call<JsonObject?>
++
++    @Headers("Content-Type: application/json")
++    @POST("https://www.youtube.com/youtubei/v1/comment/create_comment_reply")
++    fun createCommentReply(@Body replyQuery: String): Call<JsonObject?>
++
++    @Headers("Content-Type: application/json")
++    @POST("https://www.youtube.com/youtubei/v1/comment/perform_comment_action")
++    fun commentActionWithAnswer(@Body actionQuery: String): Call<JsonObject?>
+ }
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApiParams.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApiParams.kt
+index 65fd614..ad3c2bf 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApiParams.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsApiParams.kt
+@@ -1,6 +1,9 @@
+ package com.liskovsoft.youtubeapi.comments
+ 
++import com.google.gson.Gson
+ import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper
++import okio.Buffer
++import java.net.URLEncoder
+ 
+ internal object CommentsApiParams {
+     private const val COMMENT_ACTION_TEMPLATE: String = "\"actions\":[\"%s\"]"
+@@ -13,4 +16,67 @@ internal object CommentsApiParams {
+     fun getActionQuery(actionKey: String): String {
+         return PostDataHelper.createQueryTV(String.format(COMMENT_ACTION_TEMPLATE, actionKey))
+     }
++
++    // Phone: writing comments with the TV sign-in (TVHTML5 context), the approach of NewTube (MIT). The TV comment
++    // views carry no create/reply/delete params (the TV app only reads), so they are built here in the layouts
++    // YouTube's web client sends (create: upstream MediaServiceCore PR #40; delete: perform_comment_action type 6).
++
++    fun getCreateCommentQuery(videoId: String, commentText: String): String =
++        PostDataHelper.createQueryTV(
++            "\"createCommentParams\":\"${createCommentParams(videoId)}\",\"commentText\":${Gson().toJson(commentText)}")
++
++    fun getCreateReplyQuery(videoId: String, parentCommentId: String, commentText: String): String =
++        PostDataHelper.createQueryTV(
++            "\"createReplyParams\":\"${createReplyParams(videoId, parentCommentId)}\",\"commentText\":${Gson().toJson(commentText)}")
++
++    fun getDeleteCommentQuery(videoId: String, commentId: String): String =
++        getActionQuery(deleteCommentParams(videoId, commentId))
++
++    /** {2: videoId, 5: {}, 10: 7} */
++    fun createCommentParams(videoId: String): String =
++        encode(Proto().string(2, videoId).message(5, Proto()).varint(10, 7))
++
++    /** {2: videoId, 4: the top-level comment's id, 5: {1: 0}, 10: 7} */
++    fun createReplyParams(videoId: String, parentCommentId: String): String =
++        encode(Proto().string(2, videoId).string(4, parentCommentId).message(5, Proto().varint(1, 0)).varint(10, 7))
++
++    /** {1: 6 (delete), 2: 2, 3: commentId, 5: videoId}; a reply's id is "parentId.replyId" */
++    fun deleteCommentParams(videoId: String, commentId: String): String =
++        encode(Proto().varint(1, 6).varint(2, 2).string(3, commentId).string(5, videoId))
++
++    /** Standard base64 with padding, URL-encoded, as YouTube's own clients send these params */
++    private fun encode(proto: Proto): String = URLEncoder.encode(proto.bytes.readByteString().base64(), "UTF-8")
++
++    /** Just enough protobuf: varints, strings and nested messages, in the order written */
++    private class Proto {
++        val bytes = Buffer()
++
++        fun varint(field: Int, value: Long): Proto = apply { tag(field, 0); writeVarint(value) }
++
++        fun varint(field: Int, value: Int): Proto = varint(field, value.toLong())
++
++        fun string(field: Int, value: String): Proto = apply {
++            val utf8 = value.toByteArray(Charsets.UTF_8)
++            tag(field, 2)
++            writeVarint(utf8.size.toLong())
++            bytes.write(utf8)
++        }
++
++        fun message(field: Int, value: Proto): Proto = apply {
++            tag(field, 2)
++            writeVarint(value.bytes.size)
++            bytes.writeAll(value.bytes)
++        }
++
++        private fun tag(field: Int, wireType: Int) = writeVarint(((field shl 3) or wireType).toLong())
++
++        private fun writeVarint(value: Long) {
++            var v = value
++            while (v and 0x7F.inv().toLong() != 0L) {
++                bytes.writeByte(((v and 0x7F) or 0x80).toInt())
++                v = v ushr 7
++            }
++            bytes.writeByte(v.toInt())
++        }
++    }
+ }
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsServiceInt.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsServiceInt.kt
+index 529f1a8..9ced312 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsServiceInt.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/comments/CommentsServiceInt.kt
+@@ -1,6 +1,7 @@
+ package com.liskovsoft.youtubeapi.comments
+ 
+ import com.liskovsoft.mediaserviceinterfaces.data.CommentGroup
++import com.liskovsoft.mediaserviceinterfaces.data.CommentItem
+ import com.liskovsoft.youtubeapi.comments.gen.getDislikeParams
+ import com.liskovsoft.youtubeapi.comments.gen.getLikeParams
+ import com.liskovsoft.youtubeapi.comments.gen.getActiveCommentItem
+@@ -29,6 +30,19 @@ internal object CommentsServiceInt {
+         likeParam?.let { getActionResult(it) }
+     }
+ 
++    // Phone: each returns YouTube's answer or throws with its reason
++
++    fun createComment(videoId: String, commentText: String): CommentItem = CommentWriteAnswers.createdComment(
++        RetrofitHelper.getWithErrors(mApi.createComment(CommentsApiParams.getCreateCommentQuery(videoId, commentText))))
++
++    fun createReply(videoId: String, parentCommentId: String, commentText: String): CommentItem =
++        CommentWriteAnswers.createdComment(RetrofitHelper.getWithErrors(mApi.createCommentReply(
++            CommentsApiParams.getCreateReplyQuery(videoId, parentCommentId, commentText))))
++
++    fun deleteComment(videoId: String, commentId: String) = CommentWriteAnswers.checkDeleted(
++        RetrofitHelper.getWithErrors(mApi.commentActionWithAnswer(CommentsApiParams.getDeleteCommentQuery(videoId, commentId))),
++        commentId)
++
+     private fun getCommentsResult(commentsKey: String) = RetrofitHelper.get(mApi.getComments(CommentsApiParams.getCommentsQuery(commentsKey)))
+ 
+     private fun getActionResult(actionKey: String) = RetrofitHelper.get(mApi.commentAction(CommentsApiParams.getActionQuery(actionKey)))
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonItems.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonItems.kt
+index c256267..8719908 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonItems.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/gen/CommonItems.kt
+@@ -701,5 +701,6 @@ internal data class OverlayPanelHeaderRenderer(
+ 
+ internal data class EngagementPanelTitleHeaderRenderer(
+     val menu: Menu?,
+-    val title: TextItem?
++    val title: TextItem?,
++    val contextualInfo: TextItem? // Phone: the comments total next to the title ("24", "2.4K")
+ )
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/impl/mediaitem/MediaItemImpl.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/impl/mediaitem/MediaItemImpl.kt
+index dc178cf..b017226 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/impl/mediaitem/MediaItemImpl.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/common/models/impl/mediaitem/MediaItemImpl.kt
+@@ -117,7 +117,11 @@ internal class ShortsMediaItem(private val reel: ReelWatchEndpoint?, private val
+ internal class NotificationMediaItem(private val item: NotificationItem): BaseMediaItem() {
+     override val videoIdItem by lazy { item.getVideoId() }
+     override val cardThumbImageUrl by lazy { item.getThumbnails()?.getOptimalResThumbnailUrl() }
+-    override val backgroundThumbImageUrl by lazy { item.getThumbnails()?.getHighResThumbnailUrl() }
++    // Phone: the picture beside the notification (the channel's, or YouTube's), as the YouTube app shows it
++    override val backgroundThumbImageUrl by lazy { item.notificationRenderer?.thumbnail?.getOptimalResThumbnailUrl()
++        ?: item.getThumbnails()?.getHighResThumbnailUrl() }
++    // Phone: not seen yet (the YouTube app's blue dot)
++    override val badgeTextItem by lazy { if (item.notificationRenderer?.read == false) "unread" else null }
+     override val titleItem by lazy { item.getTitle() }
+     override val secondTitleItem by lazy { YouTubeHelper.createInfo(item.getUserName(), item.getPublishedTime()) }
+     val hideNotificationToken: String? by lazy { item.getNotificationToken() }
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt
+index 7692924..600b987 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/gen/WatchNextHelper.kt
+@@ -188,6 +188,8 @@ internal fun List<ContinuationItem?>.getContinuationToken(): String? = firstNotN
+ internal fun EngagementPanel.getTopCommentsToken(): String? = getSubMenuItems()?.getOrNull(0)?.continuation?.getContinuationToken() ?:
+     getSections()?.firstNotNullOfOrNull { it?.itemSectionRenderer?.continuations?.getContinuationToken() }
+ internal fun EngagementPanel.getNewCommentsToken(): String? = getSubMenuItems()?.getOrNull(1)?.continuation?.getContinuationToken()
++internal fun EngagementPanel.getCommentsCount(): String? =
++    engagementPanelSectionListRenderer?.header?.engagementPanelTitleHeaderRenderer?.contextualInfo?.getText()
+ internal fun EngagementPanel.isCommentsSection(): Boolean = engagementPanelSectionListRenderer?.panelIdentifier == "comment-item-section"
+ internal fun EngagementPanel.isDescriptionSection(): Boolean = engagementPanelSectionListRenderer?.panelIdentifier == "video-description-ep-identifier"
+ internal fun EngagementPanel.isCollaboratorSection(): Boolean = engagementPanelSectionListRenderer?.identifier?.tag?.startsWith("channel-actions-panel-") ?: false
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt
+index 2cad49f..aa95319 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/next/v2/impl/MediaItemMetadataImpl.kt
+@@ -261,6 +261,14 @@ internal data class MediaItemMetadataImpl(private val watchNextResult: WatchNext
+         return commentsKeyItem
+     }
+ 
++    override fun getCommentsCount(): String? {
++        return commentsPanel?.getCommentsCount()
++    }
++
++    override fun getNewestCommentsKey(): String? {
++        return commentsPanel?.getNewCommentsToken()
++    }
++
+     override fun isUpcoming(): Boolean {
+         return isUpcomingItem
+     }
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/notifications/gen/NotificationsItems.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/notifications/gen/NotificationsItems.kt
+index 37d76c2..e392e91 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/notifications/gen/NotificationsItems.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/notifications/gen/NotificationsItems.kt
+@@ -38,6 +38,7 @@ internal data class NotificationItem(
+         val shortMessage: TextItem?,
+         val sentTimeText: TextItem?,
+         val contextualMenu: MenuWrapper?,
+-        val navigationEndpoint: NavigationEndpointItem?
++        val navigationEndpoint: NavigationEndpointItem?,
++        val read: Boolean? // Phone: false while not seen yet (the blue dot)
+     )
+ }
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeCommentsService.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeCommentsService.kt
+index 708c599..fa429de 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeCommentsService.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeCommentsService.kt
+@@ -1,7 +1,9 @@
+ package com.liskovsoft.youtubeapi.service
+ 
+ import com.liskovsoft.mediaserviceinterfaces.CommentsService
++import com.liskovsoft.googlecommon.common.helpers.RetrofitOkHttpHelper
+ import com.liskovsoft.mediaserviceinterfaces.data.CommentGroup
++import com.liskovsoft.mediaserviceinterfaces.data.CommentItem
+ import com.liskovsoft.sharedutils.rx.RxHelper
+ import com.liskovsoft.youtubeapi.comments.CommentsServiceInt
+ import io.reactivex.Observable
+@@ -30,4 +32,37 @@ internal object YouTubeCommentsService: CommentsService {
+     override fun toggleDislikeObserve(key: String?): Observable<Void> {
+         return RxHelper.fromRunnable { toggleDislike(key) }
+     }
++
++    override fun createCommentObserve(videoId: String?, commentText: String?): Observable<CommentItem> {
++        return RxHelper.fromCallable {
++            checkSignedIn()
++            CommentsServiceInt.createComment(requireNotNull(videoId), requireNotNull(commentText))
++        }
++    }
++
++    override fun createReplyObserve(videoId: String?, parentCommentId: String?, commentText: String?): Observable<CommentItem> {
++        return RxHelper.fromCallable {
++            checkSignedIn()
++            CommentsServiceInt.createReply(requireNotNull(videoId), requireNotNull(parentCommentId), requireNotNull(commentText))
++        }
++    }
++
++    override fun deleteCommentObserve(videoId: String?, commentId: String?): Observable<Void> {
++        return RxHelper.fromRunnable {
++            checkSignedIn()
++            CommentsServiceInt.deleteComment(requireNotNull(videoId), requireNotNull(commentId))
++        }
++    }
++
++    /**
++     * Phone: a write never leaves without the account's header. Right after a cold start the header may not be
++     * restored yet, and YouTube answers an anonymous write with 403 "Comment failed to post": restore it first and
++     * refuse outright when there is still none.
++     */
++    private fun checkSignedIn() {
++        YouTubeSignInService.instance().checkAuth()
++        if (RetrofitOkHttpHelper.authHeaders["Authorization"].isNullOrEmpty()) {
++            throw IllegalStateException("Not signed in")
++        }
++    }
+ }
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeContentService.java b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeContentService.java
+index e6061e2..b96fbab 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeContentService.java
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeContentService.java
+@@ -132,6 +132,13 @@ class YouTubeContentService implements ContentService {
+         return getBrowseService2().getSubscribedChannels();
+     }
+ 
++    @Override
++    public MediaGroup getSubscribedChannelsWithIds() {
++        checkSigned();
++
++        return getBrowseService2().getSubscribedChannelsWithIds();
++    }
++
+     @Override
+     public MediaGroup getSubscribedChannelsByNewContent() {
+         checkSigned();
+@@ -284,14 +291,27 @@ class YouTubeContentService implements ContentService {
+ 
+             //emitGroup(emitter, getBrowseService2().getShorts());
+ 
+-            MediaGroup shorts = getBrowseService2().getShorts();
++            // Phone: the Shorts tab is the general Shorts feed (like the YouTube app), not only subscriptions
++            MediaGroup shorts = getBrowseService2().getShortsFirst();
+ 
+-            if (shorts != null && shorts.getNextPageKey() != null) {
+-                emitGroup(emitter, shorts);
+-            } else {
+-                emitGroupPartial(emitter, shorts);
+-                emitGroup(emitter, getBrowseService2().getShorts2());
++            if (shorts == null || shorts.isEmpty() || shorts.getNextPageKey() == null) {
++                shorts = getBrowseService2().getShorts2();
++            }
++
++            if (shorts == null || shorts.isEmpty()) {
++                shorts = getBrowseService2().getShorts();
+             }
++
++            emitGroup(emitter, shorts);
++        });
++    }
++
++    @Override
++    public Observable<MediaGroup> getShortsFromObserve(String videoId) {
++        return RxHelper.create(emitter -> {
++            checkSigned();
++
++            emitGroup(emitter, getBrowseService2().getShortsFrom(videoId));
+         });
+     }
+ 
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeDownloadService.java b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeDownloadService.java
+new file mode 100644
+index 0000000..fa503c1
+--- /dev/null
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeDownloadService.java
+@@ -0,0 +1,47 @@
++package com.liskovsoft.youtubeapi.service;
++
++import androidx.annotation.Nullable;
++
++import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
++import com.liskovsoft.sharedutils.rx.RxHelper;
++import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItemFormatInfo;
++import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService;
++import com.liskovsoft.youtubeapi.videoinfo.models.VideoInfo;
++
++import io.reactivex.Observable;
++
++/**
++ * Phone downloads: the formats of a client whose separate video and audio files come with direct links (the player's
++ * TV client streams them with SABR only), plus the user agent those links expect. The player is not affected.
++ */
++public final class YouTubeDownloadService {
++    public static final class DownloadInfo {
++        public final MediaItemFormatInfo formatInfo;
++        public final String userAgent;
++
++        DownloadInfo(MediaItemFormatInfo formatInfo, String userAgent) {
++            this.formatInfo = formatInfo;
++            this.userAgent = userAgent;
++        }
++    }
++
++    private YouTubeDownloadService() {
++    }
++
++    /** Null when no download client gives file links for this video */
++    @Nullable
++    public static DownloadInfo getDownloadInfo(String videoId) {
++        VideoInfo videoInfo = VideoInfoService.instance().getDownloadVideoInfo(videoId);
++
++        if (videoInfo == null) {
++            return null;
++        }
++
++        return new DownloadInfo(YouTubeMediaItemFormatInfo.from(videoInfo), VideoInfoService.getDownloadUserAgent(videoInfo));
++    }
++
++    /** Errors (no file links) instead of emitting null */
++    public static Observable<DownloadInfo> getDownloadInfoObserve(String videoId) {
++        return RxHelper.fromCallable(() -> getDownloadInfo(videoId));
++    }
++}
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeMediaItemService.java b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeMediaItemService.java
+index 69c0a61..9c51dfb 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeMediaItemService.java
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/YouTubeMediaItemService.java
+@@ -74,6 +74,11 @@ public class YouTubeMediaItemService implements MediaItemService {
+         return FormatInfoWrapper.getFormatInfo(videoId, clickTrackingParams);
+     }
+ 
++    /** Fetches a video's info ahead of time, see {@link FormatInfoWrapper#preloadFormatInfo} (blocking: not for the UI thread) */
++    public static MediaItemFormatInfo preloadFormatInfo(String videoId) {
++        return FormatInfoWrapper.preloadFormatInfo(videoId);
++    }
++
+     @Override
+     public Observable<MediaItemFormatInfo> getFormatInfoObserve(MediaItem item) {
+         return RxHelper.fromCallable(() -> getFormatInfo(item));
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/data/YouTubeMediaItemFormatInfo.java b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/data/YouTubeMediaItemFormatInfo.java
+index d76a5c6..7324369 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/data/YouTubeMediaItemFormatInfo.java
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/data/YouTubeMediaItemFormatInfo.java
+@@ -54,6 +54,7 @@ public class YouTubeMediaItemFormatInfo implements MediaItemFormatInfo {
+     private String mVisitorMonitoringData; // used in tracking
+     private String mOfParam; // used in tracking
+     private String mStoryboardSpec;
++    private boolean mStoryboardFetched;
+     private boolean mIsUnplayable;
+     private String mPlayabilityReason;
+     private String mPlayabilityStatus;
+@@ -364,6 +365,16 @@ public class YouTubeMediaItemFormatInfo implements MediaItemFormatInfo {
+ 
+     @Override
+     public MediaItemStoryboard createStoryboard() {
++        if (mStoryboardSpec == null && !mStoryboardFetched && mVideoId != null && !isLive()) {
++            // Phone: not fetched before the video started (VideoInfoService.setDeferStoryboardFix)
++            mStoryboardFetched = true;
++            try {
++                mStoryboardSpec = com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService.instance().getStoryboardSpec(mVideoId);
++            } catch (Exception e) {
++                e.printStackTrace();
++            }
++        }
++
+         if (mStoryboardSpec == null) {
+             return null;
+         }
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/internal/FormatInfoWrapper.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/internal/FormatInfoWrapper.kt
+index 1959910..1350564 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/internal/FormatInfoWrapper.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/service/internal/FormatInfoWrapper.kt
+@@ -15,6 +15,9 @@ import com.liskovsoft.youtubeapi.videoinfo.V2.VideoInfoService
+ internal object FormatInfoWrapper {
+     private enum class ProviderType { INNERTUBE, LEGACY }
+     private var mCachedFormatInfo: MediaItemFormatInfo? = null
++    /** Phone: infos fetched ahead of time (the next Shorts), newest last; at most PRELOAD_SLOTS */
++    private val mPreloaded = LinkedHashMap<String, MediaItemFormatInfo>()
++    private const val PRELOAD_SLOTS = 4
+     private val mInnertubeProvider: (AppClient, String, String?) -> MediaItemFormatInfo? =
+         { client, videoId, clickTrackingParams -> getFormatInfoInnertube(client, videoId, clickTrackingParams) }
+     private val mLegacyProvider: (AppClient, String, String?) -> MediaItemFormatInfo? =
+@@ -49,29 +52,82 @@ internal object FormatInfoWrapper {
+ 
+         try {
+             synchronized(lock) {
+-                //videoId = "K04WmBtVsOs"; // the testing video: Memories of Memories
++                takePreloadedFormatInfo(videoId)?.let {
++                    // Same as a fresh info: its own nonce (history), then the usual cache
++                    AppService.instance().resetClientPlaybackNonce()
++                    mIsUnplayable = false
++                    setCachedFormatInfo(it, clickTrackingParams)
++                    return it
++                }
+ 
+-                val cachedFormatInfo = getCachedFormatInfo(videoId)
++                return selectPlaybackFormatInfo(videoId, clickTrackingParams)
++            }
++        } finally {
++            ReloadPlaybackGate.reset(videoId)
++        }
++    }
+ 
+-                if (cachedFormatInfo != null) {
+-                    return cachedFormatInfo
+-                }
++    private fun selectPlaybackFormatInfo(videoId: String, clickTrackingParams: String?): MediaItemFormatInfo? {
++        //videoId = "K04WmBtVsOs"; // the testing video: Memories of Memories
++
++        val cachedFormatInfo = getCachedFormatInfo(videoId)
++
++        if (cachedFormatInfo != null) {
++            return cachedFormatInfo
++        }
++
++        checkSigned()
+ 
+-                checkSigned()
++        val formatInfo = firstPlayable(videoId, clickTrackingParams)
+ 
+-                val formatInfo = firstPlayable(videoId, clickTrackingParams)
++        mIsUnplayable = formatInfo?.isUnplayable ?: true
+ 
+-                mIsUnplayable = formatInfo?.isUnplayable ?: true
++        setCachedFormatInfo(formatInfo, clickTrackingParams)
+ 
+-                setCachedFormatInfo(formatInfo, clickTrackingParams)
++        return formatInfo
++    }
++
++    /**
++     * Fetches a video's info ahead of time (the phone's next Short), so opening it doesn't wait for the network.
++     * The playing video isn't disturbed: its cached info and its playback nonce (watch history) stay as they are.
++     */
++    @JvmStatic
++    fun preloadFormatInfo(videoId: String?): MediaItemFormatInfo? {
++        if (videoId == null)
++            return null
+ 
+-                return formatInfo
++        synchronized(lock) {
++            getCachedFormatInfo(videoId)?.let { return it }
++            mPreloaded[videoId]?.takeIf { it.isCacheActual() }?.let { return it }
++
++            val playing = mCachedFormatInfo
++            val playingUnplayable = mIsUnplayable
++            AppService.instance().setKeepClientPlaybackNonce(true)
++            try {
++                mCachedFormatInfo = null
++                return selectPlaybackFormatInfo(videoId, null)?.takeIf { !it.isUnplayable() }?.also {
++                    mPreloaded.remove(videoId)
++                    mPreloaded[videoId] = it
++                    while (mPreloaded.size > PRELOAD_SLOTS)
++                        mPreloaded.remove(mPreloaded.keys.first())
++                }
++            } catch (e: Exception) {
++                // best effort: opened the usual way later
++                return null
++            } finally {
++                AppService.instance().setKeepClientPlaybackNonce(false)
++                mCachedFormatInfo = playing
++                mIsUnplayable = playingUnplayable
+             }
+-        } finally {
+-            ReloadPlaybackGate.reset(videoId)
+         }
+     }
+ 
++    private fun takePreloadedFormatInfo(videoId: String): MediaItemFormatInfo? {
++        val preloaded = mPreloaded.remove(videoId) ?: return null
++
++        return preloaded.takeIf { it.isCacheActual() }
++    }
++
+     @JvmStatic
+     fun switchNextClient(force: Boolean) {
+         // Try to reset pot cache for the last video
+@@ -85,6 +141,7 @@ internal object FormatInfoWrapper {
+ 
+     @JvmStatic
+     fun resetClient() {
++        mPreloaded.clear()
+         resetClientInt()
+         PoTokenGate.resetCache()
+     }
+@@ -92,6 +149,7 @@ internal object FormatInfoWrapper {
+     @JvmStatic
+     fun invalidateCache() {
+         mCachedFormatInfo = null
++        mPreloaded.clear()
+     }
+ 
+     @JvmStatic
+@@ -238,4 +296,4 @@ internal object FormatInfoWrapper {
+         mActualClient = client
+         persistClient()
+     }
+-}
+\ No newline at end of file
++}
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsApi.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsApi.kt
+index 38c687b..8f324f8 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsApi.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsApi.kt
+@@ -8,5 +8,5 @@ import retrofit2.http.Path
+ @WithRegExp
+ internal interface UtilsApi {
+     @GET("https://www.youtube.com/{oldChannelId}")
+-    fun canonicalChannelId(@Path("oldChannelId") altChannelId: String): Call<ChannelId>?
++    fun canonicalChannelId(@Path(value = "oldChannelId", encoded = true) altChannelId: String): Call<ChannelId>?
+ }
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsService.kt b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsService.kt
+index 4cebb35..0047e76 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsService.kt
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/utils/UtilsService.kt
+@@ -9,8 +9,13 @@ internal object UtilsService {
+     fun canonicalChannelId(channelId: String?): String? {
+         if (channelId == null || !channelId.startsWith("@")) return channelId
+ 
+-        val canonicalChannelId = mUtilsApi.canonicalChannelId(channelId.substring(1))
++        // Phone: "@name" stands for a handle (youtube.com/@name) and for the old /c/name and /user/name links alike:
++        // the handle's page first (it was never asked for: the @ was dropped), then the old ones
++        val name = java.net.URLEncoder.encode(channelId.substring(1), "UTF-8").replace("+", "%20")
++        for (path in listOf("@$name", name, "c/$name")) {
++            RetrofitHelper.get(mUtilsApi.canonicalChannelId(path))?.channelId?.let { return it }
++        }
+ 
+-        return RetrofitHelper.get(canonicalChannelId)?.channelId
++        return null
+     }
+ }
+\ No newline at end of file
+diff --git a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/videoinfo/V2/VideoInfoService.java b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/videoinfo/V2/VideoInfoService.java
+index 2d3ac9b..61f22b0 100644
+--- a/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/videoinfo/V2/VideoInfoService.java
++++ b/youtubeapi/src/main/java/com/liskovsoft/youtubeapi/videoinfo/V2/VideoInfoService.java
+@@ -26,6 +26,14 @@ public class VideoInfoService extends VideoInfoServiceBase {
+     private static final AppClient WEB_CLIENT = AppClient.WEB_EMBED;
+     private static VideoInfoService sInstance;
+     private final VideoInfoApi mVideoInfoApi;
++    /**
++     * Phone downloads: clients whose answers carry direct file links for the separate video and audio files (the TV
++     * clients answer with SABR streaming only, which has no file to save).
++     */
++    private final static AppClient[] DOWNLOAD_CLIENT_LIST = {
++            AppClient.VISIONOS,
++            AppClient.ANDROID_VR,
++    };
+     private boolean mUseAuth;
+     private List<TranslationLanguage> mCachedTranslationLanguages;
+     private boolean mIsRestrictedVideosAllowed = true;
+@@ -34,6 +42,31 @@ public class VideoInfoService extends VideoInfoServiceBase {
+         mVideoInfoApi = RetrofitHelper.create(VideoInfoApi.class);
+     }
+ 
++    /**
++     * Phone: a missing storyboard (seek preview pictures) is fetched when the player asks for it, after the video has
++     * started, instead of with one more request before the video can start.
++     */
++    private static boolean sDeferStoryboardFix;
++
++    public static void setDeferStoryboardFix(boolean defer) {
++        sDeferStoryboardFix = defer;
++    }
++
++    /** The storyboard spec from the iOS client (when the first answer had none); null if there's none either */
++    public String getStoryboardSpec(String videoId) {
++        if (videoId == null) {
++            return null;
++        }
++        boolean oldUseAuth = mUseAuth;
++        mUseAuth = false;
++        try {
++            VideoInfoHls videoInfoHls = getVideoInfoIOSHls(videoId, null);
++            return videoInfoHls != null ? videoInfoHls.getStoryboardSpec() : null;
++        } finally {
++            mUseAuth = oldUseAuth;
++        }
++    }
++
+     public static VideoInfoService instance() {
+         if (sInstance == null) {
+             sInstance = new VideoInfoService();
+@@ -64,6 +97,52 @@ public class VideoInfoService extends VideoInfoServiceBase {
+         return result;
+     }
+ 
++    /**
++     * Phone downloads: the formats of the first download client whose separate video and audio files come with links,
++     * ready to fetch (signatures and n params applied). Never changes the client the player uses. Null when none has.
++     */
++    public VideoInfo getDownloadVideoInfo(String videoId) {
++        if (videoId == null) {
++            return null;
++        }
++
++        for (AppClient client : DOWNLOAD_CLIENT_LIST) {
++            try {
++                VideoInfo result = getVideoInfo(client, videoId, null);
++
++                if (result == null || result.isUnplayable() || result.getAdaptiveFormats() == null || result.getAdaptiveFormats().isEmpty()) {
++                    continue;
++                }
++
++                transformFormats(result);
++
++                if (hasAdaptiveUrls(result)) {
++                    return result;
++                }
++            } catch (Exception e) {
++                Log.e(TAG, "Download formats from %s failed: %s", client, e.getMessage());
++            }
++        }
++
++        return null;
++    }
++
++    /** The user agent the download client's file links expect */
++    public static String getDownloadUserAgent(VideoInfo videoInfo) {
++        AppClient client = videoInfo != null ? videoInfo.getClient() : null;
++        return client != null ? client.getUserAgent() : AppClient.VISIONOS.getUserAgent();
++    }
++
++    private static boolean hasAdaptiveUrls(VideoInfo videoInfo) {
++        for (com.liskovsoft.youtubeapi.videoinfo.models.formats.AdaptiveVideoFormat format : videoInfo.getAdaptiveFormats()) {
++            if (format != null && format.getUrl() != null) {
++                return true;
++            }
++        }
++
++        return false;
++    }
++
+     public VideoInfo getAuthVideoInfo(String videoId, String clickTrackingParams) {
+         if (videoId == null) {
+             return null;
+@@ -168,14 +247,15 @@ public class VideoInfoService extends VideoInfoServiceBase {
+ 
+         boolean oldUseAuth = mUseAuth;
+ 
+-        if (shouldObtainExtendedFormats(result) || result.isStoryboardBroken()) {
++        boolean fixStoryboard = result.isStoryboardBroken() && !sDeferStoryboardFix;
++        if (shouldObtainExtendedFormats(result) || fixStoryboard) {
+             Log.d(TAG, "Enable high bitrate formats...");
+             mUseAuth = false;
+             VideoInfoHls videoInfoHls = getVideoInfoIOSHls(videoId, clickTrackingParams);
+             if (videoInfoHls != null && shouldObtainExtendedFormats(result)) {
+                 result.setHlsManifestUrl(videoInfoHls.getHlsManifestUrl());
+             }
+-            if (videoInfoHls != null && result.isStoryboardBroken()) {
++            if (videoInfoHls != null && result.isStoryboardBroken()) { // also when deferred: it came for free
+                 result.setStoryboardSpec(videoInfoHls.getStoryboardSpec());
+             }
+         }
