@@ -151,39 +151,101 @@ public class PlayerUIController extends BasePlayerController {
             return;
         }
 
-        boolean enabled = buttonState == PlayerUI.BUTTON_ON;
+        boolean currentlyOn = buttonState == PlayerUI.BUTTON_ON || getPlayerData().isSubtitlesGloballyEnabled();
+        if (currentlyOn && isSubtitleSelected()) {
+            getPlayerData().setSubtitlesGloballyEnabled(false);
+            getPlayer().setFormat(FormatItem.SUBTITLE_NONE);
+            getPlayerData().setFormat(FormatItem.SUBTITLE_NONE);
+            getPlayer().setButtonState(R.id.lb_control_closed_captioning, PlayerUI.BUTTON_OFF);
+            return;
+        }
 
-        // First run
-        if (FormatItem.SUBTITLE_NONE.equals(getPlayerData().getLastSubtitleFormat())) {
+        List<FormatItem> available = getPlayer().getSubtitleFormats();
+        if (available == null || available.size() <= 1) {
+            return;
+        }
+
+        FormatItem best = resolveBestSubtitleFormat(available, getPlayerData().getSubtitleLanguage());
+        if (best != null) {
+            getPlayerData().setSubtitlesGloballyEnabled(true);
+            getPlayer().setFormat(best);
+            getPlayerData().setFormat(best);
+            getPlayer().setButtonState(R.id.lb_control_closed_captioning, PlayerUI.BUTTON_ON);
+        } else {
             onSubtitleLongClicked();
-            return;
         }
+    }
 
-        // Only default in the list
-        if (getPlayer().getSubtitleFormats() == null || getPlayer().getSubtitleFormats().size() == 1) {
-            return;
+    public static boolean matchesSubtitleLanguage(FormatItem item, String langCode) {
+        if (item == null || langCode == null || langCode.isEmpty()) {
+            return false;
         }
+        String raw = item.getLanguage();
+        if (raw == null || raw.isEmpty()) {
+            return false;
+        }
+        String normalizedTarget = "in".equalsIgnoreCase(langCode) ? "id" : langCode.toLowerCase(java.util.Locale.US);
+        String trimmed = SubtitleTrack.trimIfAuto(raw).toLowerCase(java.util.Locale.US);
+        if (trimmed.equals(normalizedTarget) || trimmed.startsWith(normalizedTarget + "-")
+                || trimmed.startsWith(normalizedTarget + " ") || trimmed.startsWith(normalizedTarget + "_")) {
+            return true;
+        }
+        if ("id".equals(normalizedTarget)) {
+            return trimmed.contains("indones");
+        }
+        if ("en".equals(normalizedTarget)) {
+            return trimmed.startsWith("english");
+        }
+        if ("ja".equals(normalizedTarget)) {
+            return trimmed.contains("japan") || trimmed.contains("日本");
+        }
+        if ("ko".equals(normalizedTarget)) {
+            return trimmed.contains("korea") || trimmed.contains("한국");
+        }
+        if ("ms".equals(normalizedTarget)) {
+            return trimmed.contains("malay") || trimmed.contains("melayu");
+        }
+        if ("es".equals(normalizedTarget)) {
+            return trimmed.contains("spanish") || trimmed.contains("español") || trimmed.contains("espanol");
+        }
+        if ("ar".equals(normalizedTarget)) {
+            return trimmed.contains("arab") || trimmed.contains("العرب");
+        }
+        return trimmed.startsWith(normalizedTarget);
+    }
 
-        FormatItem matchedFormat = null;
+    /**
+     * Picks the best subtitle track for the preferred language:
+     * 1) Available original (non-auto) subtitle matching preferred language
+     * 2) Auto-translated / auto-generated subtitle matching preferred language
+     * 3) First non-default track as fallback
+     */
+    public static FormatItem resolveBestSubtitleFormat(List<FormatItem> available, String preferredLang) {
+        if (available == null || available.isEmpty()) {
+            return null;
+        }
+        String target = (preferredLang == null || preferredLang.isEmpty()) ? "id" : preferredLang;
+        FormatItem autoMatch = null;
+        FormatItem firstAvailable = null;
 
-        for (FormatItem item : getPlayerData().getLastSubtitleFormats()) {
-            if (getPlayer().getSubtitleFormats().contains(item)) {
-                matchedFormat = item;
-                break;
+        for (FormatItem item : available) {
+            if (item == null || item.isDefault() || item.getLanguage() == null) {
+                continue;
+            }
+            if (firstAvailable == null) {
+                firstAvailable = item;
+            }
+            boolean isAuto = SubtitleTrack.isAuto(item.getLanguage());
+            if (matchesSubtitleLanguage(item, target)) {
+                if (!isAuto) {
+                    return item;
+                }
+                if (autoMatch == null) {
+                    autoMatch = item;
+                }
             }
         }
-
-        // Match found
-        if (matchedFormat != null) {
-            FormatItem format = enabled ? FormatItem.SUBTITLE_NONE : matchedFormat;
-            getPlayer().setFormat(format);
-            getPlayerData().setFormat(format);
-            getPlayer().setButtonState(R.id.lb_control_closed_captioning, !FormatItem.SUBTITLE_NONE.equals(matchedFormat) && !enabled ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
-            enableSubtitleForChannel(!enabled);
-        } else {
-            // Match not found
-            onSubtitleLongClicked();
-        }
+        return autoMatch != null ? autoMatch : firstAvailable;
     }
 
     private void onSubtitleLongClicked() {
@@ -905,20 +967,11 @@ public class PlayerUIController extends BasePlayerController {
     }
 
     private boolean isSubtitleEnabled() {
-        return !getPlayerData().isSubtitlesPerChannelEnabled() || getPlayerData().isSubtitlesPerChannelEnabled(getChannelId());
+        return getPlayerData().isSubtitlesGloballyEnabled();
     }
 
     private void enableSubtitleForChannel(boolean enable) {
-        if (getPlayer() == null || !getPlayerData().isSubtitlesPerChannelEnabled()) {
-            return;
-        }
-
-        String channelId = getChannelId();
-        if (enable) {
-            getPlayerData().enableSubtitlesPerChannel(channelId);
-        } else {
-            getPlayerData().disableSubtitlesPerChannel(channelId);
-        }
+        getPlayerData().setSubtitlesGloballyEnabled(enable);
     }
 
     private String getChannelId() {
@@ -1157,8 +1210,8 @@ public class PlayerUIController extends BasePlayerController {
 
         AppDialogPresenter settingsPresenter = getAppDialogPresenter();
         OptionCategory audioVolumeCategory = AppDialogUtil.createAudioVolumeCategory(getContext(), () -> {
-            applySoundOff(getPlayerData().getPlayerVolume() == 0 ? PlayerUI.BUTTON_OFF : PlayerUI.BUTTON_ON);
-            getPlayer().setVolume(getPlayerData().getPlayerVolume());
+            applySoundOff(PlayerUI.BUTTON_ON);
+            getPlayer().setVolume(1.0f);
         });
         OptionCategory pitchEffectCategory = AppDialogUtil.createPitchEffectCategory(getContext());
         settingsPresenter.appendCategory(audioVolumeCategory);

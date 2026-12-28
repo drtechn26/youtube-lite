@@ -445,11 +445,7 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        if (getPlayerData().getTempVideoFormat() != null) {
-            getPlayer().setFormat(getPlayerData().getTempVideoFormat());
-        } else {
-            getPlayer().setFormat(getPlayerData().getFormat(FormatItem.TYPE_VIDEO));
-        }
+        getPlayer().setFormat(getPlayerData().getFormat(FormatItem.TYPE_VIDEO));
     }
 
     private void restoreAudioFormat() {
@@ -465,14 +461,24 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        FormatItem result = getPlayerData().getFormat(FormatItem.TYPE_SUBTITLE);
-
-        if (getPlayerData().isSubtitlesPerChannelEnabled()) {
-            result = getPlayerData().isSubtitlesPerChannelEnabled(getPlayer().getVideo().channelId)
-                    ? getPlayerData().getLastSubtitleFormat() : FormatItem.SUBTITLE_NONE;
+        if (!getPlayerData().isSubtitlesGloballyEnabled()) {
+            getPlayer().setFormat(FormatItem.SUBTITLE_NONE);
+            getPlayer().setButtonState(R.id.lb_control_closed_captioning, PlayerUI.BUTTON_OFF);
+            return;
         }
 
-        getPlayer().setFormat(result);
+        FormatItem resolved = PlayerUIController.resolveBestSubtitleFormat(
+                getPlayer().getSubtitleFormats(), getPlayerData().getSubtitleLanguage());
+        if (resolved == null) {
+            String lang = getPlayerData().getSubtitleLanguage();
+            resolved = lang != null && !lang.isEmpty()
+                    ? FormatItem.fromLanguage(lang)
+                    : getPlayerData().getLastSubtitleFormat();
+        }
+        if (resolved != null && !resolved.isDefault()) {
+            getPlayer().setFormat(resolved);
+            getPlayer().setButtonState(R.id.lb_control_closed_captioning, PlayerUI.BUTTON_ON);
+        }
     }
 
     private void saveState() {
@@ -653,23 +659,7 @@ public class VideoStateController extends BasePlayerController {
             return;
         }
 
-        float newVolume = getPlayerData().getPlayerVolume();
-
-        if (getPlayerTweaksData().isPlayerAutoVolumeEnabled()) {
-            //newVolume *= getVideo().volume;
-            //newVolume = getVideo().volume;
-            if (newVolume < 1f) {
-                newVolume *= getVideo().volume;
-            } else {
-                newVolume = getVideo().volume;
-            }
-        }
-
-        if (getVideo().isShorts) {
-            newVolume /= 2;
-        }
-
-        getPlayer().setVolume(newVolume);
+        getPlayer().setVolume(1.0f);
     }
 
     private void restorePitch() {

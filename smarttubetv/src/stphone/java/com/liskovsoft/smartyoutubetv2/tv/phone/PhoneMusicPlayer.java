@@ -134,9 +134,10 @@ final class PhoneMusicPlayer {
     private final PhoneMusicFx.Aura mAura;
     /** Over the artwork: a glare sweeping across it when a song starts */
     private final PhoneMusicFx.Glare mGlare = new PhoneMusicFx.Glare();
-    /** Under the controls: the next song, tap for the whole queue */
+    /** Under the controls: the next song bar and YT Music-style Up next / Lyrics tabs */
     private final LinearLayout mUpNext;
     private final TextView mUpNextTitle;
+    private TextView mTabLyrics;
     private final PhoneMusicQueue mQueue;
     /** Cover Flow: the player in landscape, and over it in portrait from a long press on the artwork */
     private final PhoneMusicFlow mFlow;
@@ -152,9 +153,9 @@ final class PhoneMusicPlayer {
     /** How much later than their own times the lyrics show for this song (set by the user, kept per song) */
     /** timed() when the lines were last drawn: they're redrawn when it changes (the length becomes known) */
     private boolean mDrawnTimed;
-    /** Behind the sync control and the little artwork: the panel's colour fading out, the lines slide under it */
+    /** Solid flat header above lyrics panel */
     private View mLyricsHeader;
-    private int mColor = 0xFF3A3A3A;
+    private int mColor = 0xFF000000;
     /** Playing: the background's turn and the artwork's size follow it */
     private boolean mPulsing;
     /** After a swipe: the side the next artwork comes in from (1 from the right, -1 from the left), 0 none */
@@ -187,29 +188,18 @@ final class PhoneMusicPlayer {
         mRoot.setBackgroundColor(Color.BLACK);
 
         mBackground = new View(context);
+        mBackground.setBackgroundColor(Color.BLACK);
         mRoot.addView(mBackground, match());
 
-        // The artwork, blurred and much bigger, turning slowly: its own colours fill the screen
-        // (drawn small and scaled up: the blur works on a small picture, cheap, and it's all softness anyway)
+        // Keep views initialized for compatibility but hidden (zero blur, zero gradients)
         mSkyArt = new ImageView(context);
-        mSkyArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        int skyBox = context.getResources().getDisplayMetrics().widthPixels / 3;
-        float skyScale = Math.max(context.getResources().getDisplayMetrics().widthPixels,
-                context.getResources().getDisplayMetrics().heightPixels) * 1.5f / skyBox;
-        mSkyArt.setScaleX(skyScale);
-        mSkyArt.setScaleY(skyScale);
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            float blur = dp(60) / skyScale;
-            mSkyArt.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(blur, blur, android.graphics.Shader.TileMode.MIRROR));
-            mSkyArt.setAlpha(0.55f);
-        } else {
-            mSkyArt.setVisibility(View.GONE); // no blur: the clouds alone
-        }
-        mRoot.addView(mSkyArt, new FrameLayout.LayoutParams(skyBox, skyBox, Gravity.CENTER));
-        // Clouds of the song's colours drifting over it
+        mSkyArt.setVisibility(View.GONE);
+        mRoot.addView(mSkyArt, new FrameLayout.LayoutParams(1, 1));
         mSky = new PhoneMusicFx.Sky(context);
+        mSky.setVisibility(View.GONE);
         mRoot.addView(mSky, match());
         mMood = new PhoneMood.Backdrop(context);
+        mMood.setVisibility(View.GONE);
         mRoot.addView(mMood, match());
 
         ScrollView scroll = new ScrollView(context);
@@ -250,40 +240,33 @@ final class PhoneMusicPlayer {
         video.setPadding(dp(14), 0, dp(14), 0);
         GradientDrawable videoBg = new GradientDrawable();
         videoBg.setCornerRadius(0f);
-        videoBg.setColor(0x33FFFFFF);
+        videoBg.setColor(0xFF1F1F1F);
+        videoBg.setStroke(Math.max(1, dp(1)), 0xFF333333);
         video.setBackground(videoBg);
         video.setOnClickListener(v -> mHost.showVideo());
         if (offline) video.setVisibility(View.GONE);
         top.addView(video, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
         mColumn.addView(top);
 
-        // The stage: the artwork, or the lyrics in its place
+        // The stage: the artwork, or the lyrics in its place (flat sharp square)
         int stageSize = context.getResources().getDisplayMetrics().widthPixels - dp(48);
         mStage = new FrameLayout(context);
-        mStage.setClipChildren(false);
+        mStage.setClipChildren(true);
         LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(stageSize, stageSize);
-        stageParams.topMargin = dp(20);
+        stageParams.topMargin = dp(16);
         stageParams.gravity = Gravity.CENTER_HORIZONTAL;
         mColumn.addView(mStage, stageParams);
-        mColumn.setClipChildren(false);
-        mColumn.setClipToPadding(false);
+        mColumn.setClipChildren(true);
+        mColumn.setClipToPadding(true);
         mAura = new PhoneMusicFx.Aura(context);
-        int auraSize = Math.round(stageSize * 1.8f);
-        mStage.addView(mAura, new FrameLayout.LayoutParams(auraSize, auraSize, Gravity.CENTER));
+        mAura.setVisibility(View.GONE);
+        mStage.addView(mAura, new FrameLayout.LayoutParams(1, 1));
 
         mArtFrame = new FrameLayout(context);
-        mArtFrame.setElevation(dp(24));
-        rounded(mArtFrame, dp(24));
-        mArtFrame.setBackgroundColor(0x22FFFFFF);
+        mArtFrame.setElevation(0f);
+        mArtFrame.setBackgroundColor(0xFF111111);
         mArtFill = new ImageView(context);
-        mArtFill.setScaleType(ImageView.ScaleType.CENTER_CROP);
         mArtFill.setVisibility(View.GONE);
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            mArtFill.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dp(28), dp(28), android.graphics.Shader.TileMode.CLAMP));
-            mArtFill.setAlpha(0.85f);
-        } else {
-            mArtFill.setAlpha(0.35f);
-        }
         mArtFrame.addView(mArtFill, match());
         mArt = new ImageView(context);
         mArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -293,31 +276,45 @@ final class PhoneMusicPlayer {
         mArtFrame.setContentDescription(context.getString(R.string.phone_music_artwork));
         setupArtSwipe(scroll);
 
+        // YouTube Music-style flat sharp lyrics panel
         mLyricsPanel = new FrameLayout(context);
         mLyricsPanel.setVisibility(View.GONE);
-        mLyricsPanel.setElevation(dp(24));
-        rounded(mLyricsPanel, dp(24));
+        mLyricsPanel.setElevation(0f);
+        GradientDrawable lyricsBg = new GradientDrawable();
+        lyricsBg.setColor(0xFF0A0A0A);
+        lyricsBg.setCornerRadius(0f);
+        lyricsBg.setStroke(Math.max(1, dp(1)), 0xFF262626);
+        mLyricsPanel.setBackground(lyricsBg);
         mLyricsScroll = new ScrollView(context);
         mLyricsScroll.setVerticalScrollBarEnabled(false);
-        mLyricsScroll.setVerticalFadingEdgeEnabled(true);
-        mLyricsScroll.setFadingEdgeLength(dp(48));
+        mLyricsScroll.setVerticalFadingEdgeEnabled(false);
         mLyricsList = new LinearLayout(context);
         mLyricsList.setOrientation(LinearLayout.VERTICAL);
-        mLyricsList.setPadding(dp(22), stageSize / 3, dp(22), stageSize / 2);
+        mLyricsList.setPadding(dp(20), dp(64), dp(20), dp(80));
         mLyricsScroll.addView(mLyricsList);
         mLyricsPanel.addView(mLyricsScroll, match());
-        // Back to the artwork: a little copy of it in the corner
+
+        LinearLayout lyricsHeader = new LinearLayout(context);
+        lyricsHeader.setGravity(Gravity.CENTER_VERTICAL);
+        lyricsHeader.setBackgroundColor(0xFF0A0A0A);
+        lyricsHeader.setPadding(dp(20), dp(10), dp(10), dp(10));
+        TextView lyricsTitle = text(context, 13, 0xB3FFFFFF, true);
+        lyricsTitle.setText(R.string.phone_music_tab_lyrics);
+        lyricsTitle.setAllCaps(true);
+        lyricsTitle.setLetterSpacing(0.1f);
+        lyricsHeader.addView(lyricsTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         mBackToArt = new ImageView(context);
         mBackToArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        rounded(mBackToArt, dp(10));
-        mBackToArt.setElevation(dp(6));
         mBackToArt.setOnClickListener(v -> showLyrics(false));
-        FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.END);
-        backParams.setMargins(0, dp(12), dp(12), 0);
-        mLyricsPanel.addView(mBackToArt, backParams);
-        mLyricsHeader = new View(context);
-        mLyricsPanel.addView(mLyricsHeader, mLyricsPanel.indexOfChild(mBackToArt),
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(88), Gravity.TOP));
+        mBackToArt.setContentDescription(context.getString(R.string.phone_music_artwork));
+        lyricsHeader.addView(mBackToArt, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        mLyricsHeader = lyricsHeader;
+        mLyricsPanel.addView(lyricsHeader, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56), Gravity.TOP));
+        View headerDivider = new View(context);
+        headerDivider.setBackgroundColor(0xFF262626);
+        FrameLayout.LayoutParams divParams = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)), Gravity.TOP);
+        divParams.topMargin = dp(56);
+        mLyricsPanel.addView(headerDivider, divParams);
         mStage.addView(mLyricsPanel, match());
 
         // Title and artist
@@ -363,13 +360,14 @@ final class PhoneMusicPlayer {
         chipParams.topMargin = dp(4);
         mColumn.addView(mLyricChip, chipParams);
 
-        // Seek bar and times
+        // Seek bar and times (sharp 0dp track and square white thumb)
         mSeek = new SeekBar(context);
         mSeek.setMax(1000);
-        mSeek.setPadding(dp(4), dp(18), dp(4), dp(6));
-        mSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        mSeek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));
-        mSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        mSeek.setPadding(dp(6), dp(16), dp(6), dp(8));
+        mSeek.setProgressDrawable(context.getDrawable(R.drawable.phone_music_seek_track));
+        mSeek.setThumb(context.getDrawable(R.drawable.phone_seek_thumb_white));
+        mSeek.setSplitTrack(false);
+        mSeek.setThumbOffset(dp(6));
         mSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -397,7 +395,7 @@ final class PhoneMusicPlayer {
                 }
             }
         });
-        mColumn.addView(mSeek, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        mColumn.addView(mSeek, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)));
         FrameLayout times = new FrameLayout(context);
         times.setPadding(dp(4), 0, dp(4), 0);
         mElapsed = text(context, 12, 0xB3FFFFFF, false);
@@ -417,24 +415,19 @@ final class PhoneMusicPlayer {
         previous.setOnClickListener(v -> change(-1));
         mPlay = new ImageView(context);
         mPlay.setScaleType(ImageView.ScaleType.CENTER);
-        GradientDrawable playBg = new GradientDrawable();
-        playBg.setShape(GradientDrawable.RECTANGLE);
-        playBg.setColor(Color.WHITE);
-        mPlay.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33000000), playBg, null));
-        mPlay.setElevation(dp(10));
+        mPlay.setBackgroundColor(Color.WHITE);
+        mPlay.setImageTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
+        mPlay.setElevation(0f);
         mPlay.setOnClickListener(v -> {
             mHost.togglePlay();
             mHandler.postDelayed(this::update, 50);
         });
         ImageView next = icon(context, R.drawable.ic_phone_next, 36);
         next.setOnClickListener(v -> change(1));
-        // Pressed, previous and next light up in the song's colour
         ImageView[] skips = {previous, next};
         for (int i = 0; i < 2; i++) {
             mPressGlows[i] = new android.graphics.drawable.RippleDrawable(
-                    android.content.res.ColorStateList.valueOf(0x66FFFFFF), null, null);
-            mPressGlows[i].setRadius(dp(30));
+                    android.content.res.ColorStateList.valueOf(0x33FFFFFF), null, null);
             skips[i].setBackground(mPressGlows[i]);
         }
         mRepeat = icon(context, R.drawable.ic_phone_mode_repeat_one, 24);
@@ -443,58 +436,78 @@ final class PhoneMusicPlayer {
         controls.addView(mShuffle, new LinearLayout.LayoutParams(0, dp(48), 1f));
         controls.addView(previous, new LinearLayout.LayoutParams(0, dp(56), 1f));
         FrameLayout playHolder = new FrameLayout(context);
-        playHolder.setClipChildren(false);
         mPlayHalo = new PhoneMusicFx.Halo(context);
-        playHolder.addView(mPlayHalo, new FrameLayout.LayoutParams(dp(150), dp(150), Gravity.CENTER));
-        playHolder.addView(mPlay, new FrameLayout.LayoutParams(dp(70), dp(70), Gravity.CENTER));
-        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(dp(70), dp(70));
+        mPlayHalo.setVisibility(View.GONE);
+        playHolder.addView(mPlayHalo, new FrameLayout.LayoutParams(1, 1));
+        playHolder.addView(mPlay, new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER));
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(dp(64), dp(64));
         playParams.setMargins(dp(8), 0, dp(8), 0);
         controls.addView(playHolder, playParams);
-        controls.setClipChildren(false);
-        controls.setClipToPadding(false);
         controls.addView(next, new LinearLayout.LayoutParams(0, dp(56), 1f));
         controls.addView(mRepeat, new LinearLayout.LayoutParams(0, dp(48), 1f));
         mColumn.addView(controls);
 
-        // Up next: the next song in a glass pill, tap for the queue
+        // Next song compact preview strip (sharp flat)
         mUpNext = new LinearLayout(context);
         mUpNext.setGravity(Gravity.CENTER_VERTICAL);
-        mUpNext.setPadding(dp(14), dp(10), dp(14), dp(10));
+        mUpNext.setPadding(dp(12), dp(8), dp(12), dp(8));
         mUpNext.setClickable(true);
         mUpNext.setForeground(context.getDrawable(R.drawable.phone_ripple));
-        GradientDrawable queueSurface = new GradientDrawable();
-        queueSurface.setColor(0x18FFFFFF);
-        queueSurface.setCornerRadius(0f);
-        mUpNext.setBackground(queueSurface);
-        rounded(mUpNext, dp(24));
+        mUpNext.setBackgroundColor(0xFF141414);
         ImageView queueIcon = new ImageView(context);
         queueIcon.setImageResource(R.drawable.ic_phone_playlist);
-        queueIcon.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        mUpNext.addView(queueIcon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        queueIcon.setImageTintList(android.content.res.ColorStateList.valueOf(0xB3FFFFFF));
+        mUpNext.addView(queueIcon, new LinearLayout.LayoutParams(dp(18), dp(18)));
         LinearLayout upWords = new LinearLayout(context);
         upWords.setOrientation(LinearLayout.VERTICAL);
-        TextView upLabel = text(context, 11, 0x99FFFFFF, true);
+        TextView upLabel = text(context, 10, 0x80FFFFFF, true);
         upLabel.setText(R.string.phone_music_up_next);
         upLabel.setAllCaps(true);
         upLabel.setLetterSpacing(0.1f);
         upWords.addView(upLabel);
-        mUpNextTitle = text(context, 14, Color.WHITE, false);
+        mUpNextTitle = text(context, 13, Color.WHITE, false);
         mUpNextTitle.setSingleLine(true);
         mUpNextTitle.setEllipsize(TextUtils.TruncateAt.END);
         upWords.addView(mUpNextTitle);
         LinearLayout.LayoutParams upWordsParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        upWordsParams.setMarginStart(dp(12));
+        upWordsParams.setMarginStart(dp(10));
         mUpNext.addView(upWords, upWordsParams);
-        ImageView open = new ImageView(context);
-        open.setImageResource(R.drawable.ic_phone_collapse);
-        open.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        open.setRotation(180f);
-        open.setAlpha(0.7f);
-        mUpNext.addView(open, new LinearLayout.LayoutParams(dp(22), dp(22)));
         mUpNext.setOnClickListener(v -> openQueue());
         LinearLayout.LayoutParams upNextParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        upNextParams.topMargin = dp(8);
+        upNextParams.topMargin = dp(10);
         mColumn.addView(mUpNext, upNextParams);
+
+        // YouTube Music-style bottom tab bar: UP NEXT | LYRICS (sharp 0dp, zero gradient)
+        View tabTopDivider = new View(context);
+        tabTopDivider.setBackgroundColor(0xFF262626);
+        LinearLayout.LayoutParams divP = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        divP.topMargin = dp(8);
+        mColumn.addView(tabTopDivider, divP);
+
+        LinearLayout tabBar = new LinearLayout(context);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        TextView tabUpNext = text(context, 13, 0xB3FFFFFF, true);
+        tabUpNext.setText(R.string.phone_music_tab_up_next);
+        tabUpNext.setAllCaps(true);
+        tabUpNext.setGravity(Gravity.CENTER);
+        tabUpNext.setPadding(0, dp(12), 0, dp(12));
+        tabUpNext.setBackgroundResource(R.drawable.phone_ripple);
+        tabUpNext.setOnClickListener(v -> openQueue());
+        tabBar.addView(tabUpNext, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        View midDivider = new View(context);
+        midDivider.setBackgroundColor(0xFF262626);
+        tabBar.addView(midDivider, new LinearLayout.LayoutParams(Math.max(1, dp(1)), ViewGroup.LayoutParams.MATCH_PARENT));
+
+        mTabLyrics = text(context, 13, 0xB3FFFFFF, true);
+        mTabLyrics.setText(R.string.phone_music_tab_lyrics);
+        mTabLyrics.setAllCaps(true);
+        mTabLyrics.setGravity(Gravity.CENTER);
+        mTabLyrics.setPadding(0, dp(12), 0, dp(12));
+        mTabLyrics.setBackgroundResource(R.drawable.phone_ripple);
+        mTabLyrics.setOnClickListener(v -> showLyrics(!mLyricsOpen));
+        tabBar.addView(mTabLyrics, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        mColumn.addView(tabBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         mFlow = new PhoneMusicFlow(activity, mRoot, new PhoneMusicFlow.Host() {
             @Override
@@ -777,20 +790,11 @@ final class PhoneMusicPlayer {
             mArtFill.setVisibility(View.GONE);
             Glide.with(mActivity)
                     .load("https://i.ytimg.com/vi/" + id + "/maxresdefault.jpg")
-                    // No full size picture: the 16:9 one (the 4:3 one last, it has black bars)
                     .error(Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/hq720.jpg")
-                            .error(Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/hqdefault.jpg").centerCrop()))
-                    .transition(DrawableTransitionOptions.withCrossFade(250))
+                            .error(Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/hqdefault.jpg").dontAnimate().centerCrop()))
+                    .dontAnimate()
                     .into(mArt);
-            Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/hq720.jpg")
-                    .error(Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"))
-                    .into(mArtFill);
-            Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg").centerCrop().into(mBackToArt);
-            if (mSkyArt.getVisibility() == View.VISIBLE) {
-                Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg")
-                        .transition(DrawableTransitionOptions.withCrossFade(900)).into(mSkyArt);
-            }
-            loadPalette(id, "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg");
+            Glide.with(mActivity).load("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg").dontAnimate().centerCrop().into(mBackToArt);
         }
         enterArt();
 
@@ -817,24 +821,8 @@ final class PhoneMusicPlayer {
     }
 
     private void loadPalette(String id, Object model) {
-        Glide.with(mActivity).asBitmap().load(model).override(48, 27)
-                .into(new CustomTarget<Bitmap>() {
-                    @Override
-                    public void onResourceReady(@NonNull Bitmap bitmap, @Nullable Transition<? super Bitmap> transition) {
-                        if (id.equals(mVideoId)) {
-                            animateColor(vibrant(bitmap));
-                            frameArt(bitmap);
-                            int[] palette = PhoneMusicFx.palette(bitmap);
-                            mAura.setColors(palette);
-                            mSky.setColors(palette);
-                            mGlare.sweep();
-                        }
-                    }
-
-                    @Override
-                    public void onLoadCleared(@Nullable Drawable placeholder) {
-                    }
-                });
+        // No thumbnail color gradients: always pure black background with neutral white/grey controls
+        applyColor(Color.BLACK);
     }
 
     private void update() {
@@ -1227,21 +1215,25 @@ final class PhoneMusicPlayer {
     private void fillLyrics() {
         mLyricsList.removeAllViews();
         mDrawnTimed = timed();
-        if (mLyrics == null) {
+        if (mLyrics == null || mLyrics.isEmpty()) {
+            TextView empty = text(mActivity, 15, 0x80FFFFFF, false);
+            empty.setText(R.string.phone_music_no_lyrics);
+            empty.setPadding(0, dp(24), 0, dp(24));
+            mLyricsList.addView(empty);
             return;
         }
         for (int i = 0; i < mLyrics.lines.size(); i++) {
             PhoneLyrics.Line line = mLyrics.lines.get(i);
-            TextView view = text(mActivity, 23, Color.WHITE, true);
+            TextView view = text(mActivity, 20, Color.WHITE, false);
             view.setText(line.text);
-            view.setPadding(0, dp(7), 0, dp(7));
-            view.setAlpha(timed() ? 0.4f : 0.95f);
-            view.setLineSpacing(dp(2), 1f);
+            view.setPadding(0, dp(8), 0, dp(8));
+            view.setAlpha(timed() ? 0.45f : 0.95f);
+            view.setLineSpacing(dp(3), 1f);
             if (mLyrics.synced) {
                 view.setOnClickListener(v -> {
                     SimpleExoPlayer exo = mHost.exo();
                     if (exo != null) {
-                        exo.seekTo(Math.max(0, line.timeMs + offset())); // tap a line: the song goes there
+                        exo.seekTo(Math.max(0, line.timeMs + offset()));
                     }
                 });
             }
@@ -1254,15 +1246,20 @@ final class PhoneMusicPlayer {
             return;
         }
         for (int i = 0; i < mLyricsList.getChildCount(); i++) {
-            View view = mLyricsList.getChildAt(i);
-            view.animate().alpha(i == index ? 1f : i < index ? 0.3f : 0.45f)
-                    .scaleX(i == index ? 1.04f : 1f).scaleY(i == index ? 1.04f : 1f).setDuration(0).start();
-            view.setPivotX(0);
+            View child = mLyricsList.getChildAt(i);
+            if (!(child instanceof TextView)) {
+                continue;
+            }
+            TextView view = (TextView) child;
+            boolean active = i == index;
+            view.setAlpha(active ? 1f : 0.42f);
+            view.setTypeface(active ? PhoneUi.medium(mActivity) : PhoneUi.regular(mActivity));
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, active ? 22f : 19f);
         }
         if (mLyricsOpen && index >= 0 && index < mLyricsList.getChildCount()) {
             View line = mLyricsList.getChildAt(index);
             int target = line.getTop() - mLyricsScroll.getHeight() / 3;
-            mLyricsScroll.smoothScrollTo(0, Math.max(0, target));
+            mLyricsScroll.scrollTo(0, Math.max(0, target));
         }
     }
 
@@ -1311,26 +1308,19 @@ final class PhoneMusicPlayer {
         return extra > 3_000 && extra <= 45_000 ? extra : 0;
     }
 
-    /** The lyrics take the artwork's place (or give it back) */
+    /** The lyrics take the artwork's place instantly (YT Music-style panel) */
     private void showLyrics(boolean show) {
-        if (show && (mLyrics == null || mLyrics.isEmpty())) {
-            return;
-        }
         mLyricsOpen = show;
-        View in = show ? mLyricsPanel : mArtFrame;
-        View out = show ? mArtFrame : mLyricsPanel;
-        out.animate().cancel();
-        out.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(0).withEndAction(() -> {
-            out.setVisibility(show ? View.INVISIBLE : View.GONE);
-            out.setScaleX(1f);
-            out.setScaleY(1f);
-        }).start();
-        in.setVisibility(View.VISIBLE);
-        in.setAlpha(0f);
-        in.setScaleX(0.94f);
-        in.setScaleY(0.94f);
-        in.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(0).setInterpolator(new DecelerateInterpolator(1.6f)).start();
-        mLyricChip.setVisibility(show ? View.INVISIBLE : (mLyrics != null && !mLyrics.isEmpty() ? View.VISIBLE : View.GONE));
+        if (show) {
+            fillLyrics();
+        }
+        mArtFrame.setVisibility(show ? View.GONE : View.VISIBLE);
+        mLyricsPanel.setVisibility(show ? View.VISIBLE : View.GONE);
+        mLyricChip.setVisibility(show ? View.GONE : (mLyrics != null && !mLyrics.isEmpty() ? View.VISIBLE : View.GONE));
+        if (mTabLyrics != null) {
+            mTabLyrics.setTextColor(show ? Color.WHITE : 0xB3FFFFFF);
+            mTabLyrics.setBackgroundColor(show ? 0xFF1F1F1F : Color.TRANSPARENT);
+        }
         if (show) {
             mLyricsPanel.post(() -> highlightLyrics(mLyricIndex));
         }
@@ -1338,56 +1328,23 @@ final class PhoneMusicPlayer {
 
     // endregion
 
-    // region Colour and glow
+    // region Colour (flat pure black, zero gradients)
 
     private void animateColor(int to) {
-        int from = mColor;
-        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(0);
-        animator.addUpdateListener(a -> applyColor(blend(from, to, (float) a.getAnimatedValue())));
-        animator.start();
+        applyColor(Color.BLACK);
     }
 
     private void applyColor(int color) {
-        mColor = color;
-        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {darken(color, 0.55f), darken(color, 0.28f), 0xFF0A0A0A});
-        mBackground.setBackground(background);
-        int light = lighten(color);
-        mPlayHalo.setColor(light);
-        if (mFlow != null) {
-            mFlow.setColor(color);
-        }
-        for (android.graphics.drawable.RippleDrawable glow : mPressGlows) {
-            glow.setColor(android.content.res.ColorStateList.valueOf((light & 0x00FFFFFF) | 0x73000000));
-        }
-        mPlay.setImageTintList(android.content.res.ColorStateList.valueOf(darken(color, 0.62f)));
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            mPlay.setOutlineSpotShadowColor(light);
-            mPlay.setOutlineAmbientShadowColor(light);
-        }
-        mTitle.setShadowLayer(dp(14), 0, 0, (light & 0x00FFFFFF) | 0x59000000);
-        mMood.setColor(color);
-        // The lyrics panel: a deep shade of the song's colour
-        GradientDrawable panel = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] {darken(color, 0.35f), darken(color, 0.62f)});
-        mLyricsPanel.setBackground(panel);
+        mColor = Color.BLACK;
+        mBackground.setBackgroundColor(Color.BLACK);
+        mPlay.setImageTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
+        mTitle.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT);
         if (mLyricsHeader != null) {
-            int top = darken(color, 0.35f);
-            mLyricsHeader.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[] {top, (top & 0x00FFFFFF) | 0xCC000000, top & 0x00FFFFFF}));
+            mLyricsHeader.setBackgroundColor(0xFF0A0A0A);
         }
-        // The lyric line: no box, its words in a light shade of the song's colour
         mLyricChip.setBackground(null);
-        int words = blend(color, Color.WHITE, 0.72f);
-        // The artwork's shadow in the song's colour, not grey
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            mArtFrame.setOutlineSpotShadowColor(lighten(color));
-            mArtFrame.setOutlineAmbientShadowColor(color);
-            mLyricsPanel.setOutlineSpotShadowColor(lighten(color));
-        }
-        mChipLine.setTextColor(words);
-        mChipBars.setColor(words);
+        mChipLine.setTextColor(0xFFE5E5E5);
+        mChipBars.setColor(Color.WHITE);
         updateModes();
     }
 

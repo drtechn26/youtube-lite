@@ -330,7 +330,22 @@ public class TrackSelectorManager implements TrackSelectorCallback {
     }
 
     private Pair<Definition, MediaTrack> createRendererSelection(int rendererIndex, TrackGroupArray groups, Parameters params) {
-        if (mSelectedTracks[rendererIndex] == null || params.hasSelectionOverride(rendererIndex, groups)) {
+        if (params.hasSelectionOverride(rendererIndex, groups)) {
+            return null;
+        }
+
+        if (rendererIndex == RENDERER_INDEX_AUDIO) {
+            initRenderer(rendererIndex, groups, params);
+            MediaTrack bestAudio = findHighestQualityAudioTrack(mSelectedTracks[rendererIndex]);
+            if (bestAudio != null && bestAudio.groupIndex != -1) {
+                Definition definition = new Definition(groups.get(bestAudio.groupIndex), bestAudio.trackIndex);
+                setSelection(bestAudio.rendererIndex, bestAudio.groupIndex, bestAudio.trackIndex);
+                return new Pair<>(definition, bestAudio);
+            }
+            return null;
+        }
+
+        if (mSelectedTracks[rendererIndex] == null) {
             return null;
         }
 
@@ -413,7 +428,12 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         // enable renderer
         mRenderers[rendererIndex].isDisabled = false;
 
-        MediaTrack matchedTrack = findBestMatch(track);
+        MediaTrack matchedTrack = rendererIndex == RENDERER_INDEX_AUDIO
+                ? findHighestQualityAudioTrack(track)
+                : findBestMatch(track);
+        if (matchedTrack == null) {
+            matchedTrack = createAutoSelection(rendererIndex);
+        }
         
         setSelection(matchedTrack.rendererIndex, matchedTrack.groupIndex, matchedTrack.trackIndex);
 
@@ -461,6 +481,58 @@ public class TrackSelectorManager implements TrackSelectorCallback {
 
     public void setMergedSource(boolean mergedSource) {
         mIsMergedSource = mergedSource;
+    }
+
+    /**
+     * Always selects the highest-quality non-DRC audio track (highest bitrate, then channel count / sample rate),
+     * respecting language preference / original audio when multiple languages exist.
+     */
+    private MediaTrack findHighestQualityAudioTrack(MediaTrack originTrack) {
+        Renderer renderer = mRenderers[RENDERER_INDEX_AUDIO];
+        if (renderer == null || renderer.mediaTracks == null) {
+            return createAutoSelection(RENDERER_INDEX_AUDIO);
+        }
+
+        AudioTrack probe = new AudioTrack(RENDERER_INDEX_AUDIO);
+        probe.isSaved = true;
+        if (originTrack != null && originTrack.format != null) {
+            probe.format = originTrack.format;
+        }
+        MediaTrack[][] mediaTracks = filterByLanguage(renderer.mediaTracks, probe);
+
+        MediaTrack best = null;
+        for (MediaTrack[] trackGroup : mediaTracks) {
+            if (trackGroup == null) {
+                continue;
+            }
+            for (MediaTrack candidate : trackGroup) {
+                if (candidate == null || candidate.format == null || hasPlaybackGlitch(candidate)) {
+                    continue;
+                }
+                if (best == null || isBetterAudioTrack(candidate, best)) {
+                    best = candidate;
+                }
+            }
+        }
+
+        return best != null ? best : createAutoSelection(RENDERER_INDEX_AUDIO);
+    }
+
+    private static boolean isBetterAudioTrack(MediaTrack candidate, MediaTrack current) {
+        boolean candidateDrc = TrackSelectorUtil.isDrc(candidate.format);
+        boolean currentDrc = TrackSelectorUtil.isDrc(current.format);
+        if (candidateDrc != currentDrc) {
+            return !candidateDrc; // Always prefer non-DRC over DRC-compressed audio
+        }
+        int candBitrate = candidate.format.bitrate;
+        int currBitrate = current.format.bitrate;
+        if (candBitrate != currBitrate) {
+            return candBitrate > currBitrate;
+        }
+        if (candidate.format.channelCount != current.format.channelCount) {
+            return candidate.format.channelCount > current.format.channelCount;
+        }
+        return candidate.format.sampleRate > current.format.sampleRate;
     }
 
     private MediaTrack findBestMatch(MediaTrack originTrack) {

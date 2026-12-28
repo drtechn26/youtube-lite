@@ -289,7 +289,7 @@ final class PhoneLiveChat {
         mTopBar = new LinearLayout(activity);
         mTopBar.setGravity(Gravity.CENTER_VERTICAL);
         mTopBar.setPadding(dp(4), dp(6), dp(14), dp(6));
-        mTopBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x99000000, 0x00000000}));
+        mTopBar.setBackgroundColor(0x80000000);
         mTopBar.setVisibility(View.GONE);
         ImageView back = new ImageView(activity);
         back.setImageResource(R.drawable.ic_phone_back);
@@ -473,7 +473,7 @@ final class PhoneLiveChat {
         mMode = mode;
         boolean onVideo = mode == 2;
         if (onVideo) {
-            mPanel.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x00000000, 0x66000000}));
+            mPanel.setBackgroundColor(0x66000000);
         } else if (mode == 0) {
             GradientDrawable sheet = new GradientDrawable();
             sheet.setColor(color(R.color.phone_bg));

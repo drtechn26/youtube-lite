@@ -107,15 +107,6 @@ public class PhoneCustomizeActivity extends PhoneActivity {
             PhoneTweaks.setLockScreenLyrics(this, !PhoneTweaks.lockScreenLyrics(this));
             build();
         }).summary(getString(R.string.phone_tweak_lock_lyrics_summary)));
-        boolean ambient = PhoneTweaks.ambient(this);
-        row(PhoneSetting.toggle(getString(R.string.phone_tweak_ambient), ambient, R.drawable.ic_phone_brightness, () -> {
-            PhoneTweaks.setAmbient(this, !PhoneTweaks.ambient(this));
-            build();
-        }).summary(getString(R.string.phone_tweak_ambient_summary)));
-        if (ambient) {
-            row(PhoneSetting.dropDown(getString(R.string.phone_tweak_glow), getString(PhoneTweaks.glowNameRes(PhoneTweaks.ambientGlow(this))),
-                    R.drawable.ic_phone_brightness, this::pickGlow).summary(getString(R.string.phone_tweak_glow_summary)));
-        }
     }
 
     /** Customize › Hide videos with these words: one box, words or phrases separated by commas */

@@ -230,8 +230,7 @@
             android:max="1000"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
-            android:progressBackgroundTint="#66FFFFFF"
-            android:progressTint="@color/phone_accent"
+            android:progressDrawable="@drawable/phone_video_seek_track"
             android:splitTrack="false"
             android:thumb="@drawable/phone_seek_thumb"
             android:thumbOffset="6dp" />

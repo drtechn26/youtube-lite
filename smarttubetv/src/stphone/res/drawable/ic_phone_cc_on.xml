@@ -1,0 +1,11 @@
+<!-- Captions active: solid filled white sharp-cornered box with transparent CC cutout -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M3,4H21V20H3V4ZM6,9H11V11H8V13H11V15H6V9ZM13,9H18V11H15V13H18V15H13V9Z" />
+</vector>

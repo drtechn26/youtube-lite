@@ -111,10 +111,10 @@ final class PhoneUi {
                     .load(better)
                     .centerCrop()
                     .error(fallback)
-                    .transition(DrawableTransitionOptions.withCrossFade(150))
+                    .dontAnimate()
                     .into(view);
         } else {
-            fallback.transition(DrawableTransitionOptions.withCrossFade(150)).into(view);
+            fallback.dontAnimate().into(view);
         }
     }
 
@@ -145,7 +145,7 @@ final class PhoneUi {
         Glide.with(context)
                 .load(url)
                 .centerCrop()
-                .transition(DrawableTransitionOptions.withCrossFade(150))
+                .dontAnimate()
                 .into(view);
     }
 

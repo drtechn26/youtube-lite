@@ -36,46 +36,34 @@ final class PhoneAppIcon {
         }
     }
 
-    /** The alias on now as {icon, name} (StreamTube's both when none was ever changed) */
+    /** Always YouTube icon and name */
     private static int[] current(Context context) {
-        for (int icon = 0; icon < 2; icon++) {
-            for (int name = 0; name < 2; name++) {
-                if ((icon != 0 || name != 0) && enabled(context, ALIASES[icon][name])) {
-                    return new int[] {icon, name};
-                }
-            }
-        }
-        return new int[] {STREAMTUBE, STREAMTUBE};
+        return new int[] {YOUTUBE, YOUTUBE};
     }
 
     static int get(Context context) {
-        return current(context)[0];
+        return YOUTUBE;
     }
 
     static int getName(Context context) {
-        return current(context)[1];
+        return YOUTUBE;
     }
 
     static void set(Context context, int icon) {
-        apply(context, icon, getName(context));
+        apply(context, YOUTUBE, YOUTUBE);
     }
 
     static void setName(Context context, int name) {
-        apply(context, get(context), name);
+        apply(context, YOUTUBE, YOUTUBE);
     }
 
     private static void apply(Context context, int icon, int name) {
-        int[] now = current(context);
-        if (now[0] == icon && now[1] == name) {
-            return;
-        }
         PackageManager pm = context.getPackageManager();
-        // The new one on first, then the others off: never a moment with no icon at all
-        pm.setComponentEnabledSetting(new ComponentName(context, ALIASES[icon][name]),
+        pm.setComponentEnabledSetting(new ComponentName(context, ALIASES[YOUTUBE][YOUTUBE]),
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
         for (int i = 0; i < 2; i++) {
             for (int n = 0; n < 2; n++) {
-                if (i != icon || n != name) {
+                if (i != YOUTUBE || n != YOUTUBE) {
                     pm.setComponentEnabledSetting(new ComponentName(context, ALIASES[i][n]),
                             PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
                 }
@@ -84,21 +72,21 @@ final class PhoneAppIcon {
     }
 
     static int nameRes(int icon) {
-        return icon == YOUTUBE ? R.string.phone_app_icon_youtube : R.string.phone_app_icon_streamtube;
+        return R.string.phone_app_icon_youtube;
     }
 
     static int appNameRes(int name) {
-        return name == YOUTUBE ? R.string.phone_app_name_youtube : R.string.phone_app_name_streamtube;
+        return R.string.phone_app_name_youtube;
     }
 
-    /** The small icon of the app's notifications (status bar), matching the home screen icon */
+    /** The small icon of the app's notifications (status bar) */
     static int notificationIcon(Context context) {
-        return get(context) == YOUTUBE ? R.drawable.ic_phone_notify_yt : R.drawable.ic_phone_play;
+        return R.drawable.ic_phone_notify_yt;
     }
 
-    /** The app's own mark inside the app (top bar, sign in, updates, What's new) */
+    /** The app's own mark inside the app (top bar, sign in, updates) */
     static int brandRes(Context context) {
-        return get(context) == YOUTUBE ? R.drawable.phone_brand_yt : R.drawable.ic_phone_brand;
+        return R.drawable.phone_brand_yt;
     }
 
     /** A screen's mark and name (views tagged phone_brand / phone_brand_name) follow the choice */

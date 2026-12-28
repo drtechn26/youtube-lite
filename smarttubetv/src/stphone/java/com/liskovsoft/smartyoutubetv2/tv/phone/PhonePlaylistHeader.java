@@ -47,17 +47,11 @@ final class PhonePlaylistHeader {
         mRoot = new FrameLayout(context);
 
         mBackdrop = new ImageView(context);
-        mBackdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if (Build.VERSION.SDK_INT >= 31) {
-            mBackdrop.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(dp(context, 60), dp(context, 60),
-                    android.graphics.Shader.TileMode.CLAMP));
-        }
-        mBackdrop.setAlpha(0.85f);
-        mRoot.addView(mBackdrop, match());
+        mBackdrop.setVisibility(View.GONE);
+        mRoot.addView(mBackdrop, new FrameLayout.LayoutParams(1, 1));
         View fade = new View(context);
         int bg = context.getResources().getColor(R.color.phone_bg);
-        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {(bg & 0x00FFFFFF) | 0x66000000, (bg & 0x00FFFFFF) | 0xAA000000, bg}));
+        fade.setBackgroundColor(bg);
         mRoot.addView(fade, match());
 
         LinearLayout column = new LinearLayout(context);
@@ -159,7 +153,7 @@ final class PhonePlaylistHeader {
         }
         if (changed && PhoneUi.isAlive(context)) {
             String url = playlist.getCardImageUrl();
-            Glide.with(context).load(url).centerCrop().transition(DrawableTransitionOptions.withCrossFade(200)).into(mArt);
+            Glide.with(context).load(url).centerCrop().dontAnimate().into(mArt);
             // Behind it, the same picture blurred (Android 12+), or just tiny and stretched (soft) on older phones
             Glide.with(context).load(url).override(Build.VERSION.SDK_INT >= 31 ? 200 : 24).centerCrop().into(mBackdrop);
         }

@@ -391,18 +391,7 @@ final class PhoneShortsPeek {
         mTrackSelector.setParameters(mTrackSelector.buildUponParameters().setMaxVideoSize(1280, 1280));
         mPlayer = ExoPlayerFactory.newSimpleInstance(mContext, new DefaultRenderersFactory(mContext), mTrackSelector, loadControl);
         mPlayer.setVideoTextureView(mTexture);
-        // The same loudness boost as the main player (Settings: volume above 100%, auto volume): otherwise the sound
-        // gets louder at the hand-off
-        try {
-            com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData data = com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.instance(mContext);
-            com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData tweaks = com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData.instance(mContext);
-            float volume = tweaks.isPlayerAutoVolumeEnabled() ? data.getPlayerVolume() * 2.0f : data.getPlayerVolume();
-            if (volume > 1f) {
-                mPlayer.addAudioListener(new com.liskovsoft.smartyoutubetv2.common.exoplayer.other.VolumeBooster(true, volume, mPlayer));
-            }
-        } catch (Throwable e) {
-            Log.d(TAG, "peek: no loudness boost: " + e);
-        }
+        mPlayer.setVolume(1f);
         mPlayer.setRepeatMode(Player.REPEAT_MODE_OFF);
         mPlayer.setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
         mPlayer.addVideoListener(new VideoListener() {

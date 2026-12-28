@@ -47,8 +47,6 @@ public class HQDialogController extends BasePlayerController {
         fitVideoIntoDialog();
 
         addQualityCategories();
-        addAudioLanguage();
-        addPresetsCategory();
         addVideoZoomCategory();
         addNetworkEngine();
         addVideoBufferCategory();
@@ -71,19 +69,11 @@ public class HQDialogController extends BasePlayerController {
         List<FormatItem> videoFormats = getPlayer().getVideoFormats();
         String videoFormatsTitle = getContext().getString(R.string.title_video_formats);
 
-        List<FormatItem> audioFormats = getPlayer().getAudioFormats();
-        String audioFormatsTitle = getContext().getString(R.string.title_audio_formats);
-
         addCategoryInt(OptionCategory.from(
                 VIDEO_FORMATS_ID,
                 OptionCategory.TYPE_RADIO_LIST,
                 videoFormatsTitle,
                 UiOptionItem.from(videoFormats, this::selectFormatOption, getContext().getString(R.string.option_disabled))));
-        addCategoryInt(OptionCategory.from(
-                AUDIO_FORMATS_ID,
-                OptionCategory.TYPE_RADIO_LIST,
-                audioFormatsTitle,
-                UiOptionItem.from(audioFormats, this::selectFormatOption, getContext().getString(R.string.option_disabled))));
     }
 
     private void selectFormatOption(OptionItem option) {
@@ -94,11 +84,6 @@ public class HQDialogController extends BasePlayerController {
         FormatItem formatItem = UiOptionItem.toFormat(option);
         getPlayer().setFormat(formatItem);
         persistFormat(formatItem);
-
-        if (getPlayerData().getFormat(formatItem.getType()).isPreset()) {
-            // Preset currently active. Show warning about format reset.
-            MessageHelpers.showMessage(getContext(), R.string.video_preset_enabled);
-        }
 
         if (!getPlayer().containsMedia()) {
             getPlayer().reloadPlayback();
@@ -111,15 +96,10 @@ public class HQDialogController extends BasePlayerController {
     }
 
     private void persistFormat(FormatItem formatItem) {
-        if (formatItem.getType() == FormatItem.TYPE_VIDEO) {
-            if (!getPlayerData().getFormat(FormatItem.TYPE_VIDEO).isPreset()) {
-                getPlayerData().setFormat(formatItem);
-            } else {
-                getPlayerData().setTempVideoFormat(formatItem);
-            }
-        } else {
-            getPlayerData().setFormat(formatItem);
+        if (formatItem.getType() == FormatItem.TYPE_AUDIO) {
+            return; // Audio is locked to highest available quality
         }
+        getPlayerData().setFormat(formatItem);
     }
 
     private void addVideoBufferCategory() {

@@ -179,13 +179,26 @@ final class PhonePlaylistPanel {
         return mOpen;
     }
 
+    /** Hide bar and panel immediately when entering system PiP */
+    void hideForPip() {
+        mOpen = false;
+        if (mBar != null) {
+            mBar.setVisibility(View.GONE);
+        }
+        if (mPanel != null) {
+            mPanel.animate().cancel();
+            mPanel.setVisibility(View.GONE);
+        }
+    }
+
     /** From the player's ticker: the bar shows when it may */
     void tick() {
         boolean allowed = mHost.allowed();
-        if (!allowed && mOpen) {
-            close(false);
+        if (!allowed) {
+            hideForPip();
+            return;
         }
-        boolean show = allowed && hasPlaylist() && !mOpen;
+        boolean show = hasPlaylist() && !mOpen;
         if (show && mBar == null) {
             createBar();
         }
@@ -286,8 +299,7 @@ final class PhonePlaylistPanel {
         place();
         bindPanel();
         mPanel.setVisibility(View.VISIBLE);
-        mPanel.setTranslationY(mPanel.getLayoutParams().height > 0 ? mPanel.getLayoutParams().height : dp(400));
-        mPanel.animate().translationY(0).setDuration(0).setInterpolator(new DecelerateInterpolator(1.6f)).start();
+        mPanel.setTranslationY(0);
         scrollToCurrent();
     }
 
@@ -298,12 +310,7 @@ final class PhonePlaylistPanel {
         }
         mOpen = false;
         mPanel.animate().cancel();
-        if (animate) {
-            mPanel.animate().translationY(mPanel.getHeight()).setDuration(0)
-                    .withEndAction(() -> mPanel.setVisibility(View.GONE)).start();
-        } else {
-            mPanel.setVisibility(View.GONE);
-        }
+        mPanel.setVisibility(View.GONE);
         tick();
     }
 

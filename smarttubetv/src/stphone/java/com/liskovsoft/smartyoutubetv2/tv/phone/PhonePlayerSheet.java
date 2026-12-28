@@ -121,10 +121,6 @@ final class PhonePlayerSheet {
                 host.floatVideo();
             });
         }
-        sheet.addRow(R.drawable.ic_phone_settings, activity.getString(R.string.phone_more_settings), null, false, () -> {
-            sheet.dismiss();
-            host.openMoreSettings();
-        });
         sheet.show();
     }
 
@@ -161,15 +157,13 @@ final class PhonePlayerSheet {
         sheet.show();
     }
 
-    /** "Auto (1080p60)" or the chosen resolution */
+    /** Currently playing/chosen resolution and encoding, e.g. "1080p60 · VP9" */
     private static String qualityLabel(Activity activity, Host host) {
         FormatItem chosen = chosenFormat(activity, host.player());
-        if (chosen == null) {
-            String playing = host.playingQuality();
-            String auto = activity.getString(R.string.phone_quality_auto_short);
-            return playing != null ? auto + " (" + playing + ")" : auto;
+        if (chosen != null) {
+            return label(chosen);
         }
-        return label(chosen);
+        return host.playingQuality();
     }
 
     static void showQuality(Activity activity, Host host) {
@@ -178,64 +172,80 @@ final class PhonePlayerSheet {
         Sheet sheet = new Sheet(activity, activity.getString(R.string.phone_quality));
 
         FormatItem chosen = chosenFormat(activity, player);
-        Map<String, FormatItem> byLabel = new LinkedHashMap<>();
-        List<FormatItem> sorted = formats != null ? new ArrayList<>(formats) : new ArrayList<>();
-        Collections.sort(sorted, (a, b) -> {
-            int byHeight = Integer.compare(b.getHeight(), a.getHeight());
-            return byHeight != 0 ? byHeight : Float.compare(b.getFrameRate(), a.getFrameRate());
-        });
-        for (FormatItem format : sorted) {
-            if (format == null) {
-                continue;
-            }
-            if (format.isDefault() || format.getHeight() <= 0) {
-                continue; // SmartTube's "default" entry switches the video off (sound only): not a quality
-            }
-            String label = label(format);
-            // One row per resolution (the same one comes in several codecs): the chosen one wins, else the first
-            if (!byLabel.containsKey(label) || format == chosen) {
-                byLabel.put(label, format);
+        List<FormatItem> available = new ArrayList<>();
+        if (formats != null) {
+            for (FormatItem format : formats) {
+                if (format == null || format.isDefault() || format.getHeight() <= 0) {
+                    continue; // Skip disabled video ("default") entry
+                }
+                available.add(format);
             }
         }
-
-        sheet.addRow(0, activity.getString(R.string.phone_quality_auto), null, chosen == null, () -> {
-            sheet.dismiss();
-            setAuto(activity, true);
-            apply(activity, player, autoFormat());
+        Collections.sort(available, (a, b) -> {
+            int byHeight = Integer.compare(b.getHeight(), a.getHeight());
+            if (byHeight != 0) {
+                return byHeight;
+            }
+            int byFps = Float.compare(b.getFrameRate(), a.getFrameRate());
+            if (byFps != 0) {
+                return byFps;
+            }
+            int byCodec = Integer.compare(codecOrder(a), codecOrder(b));
+            if (byCodec != 0) {
+                return byCodec;
+            }
+            return Integer.compare(bitrateOf(b), bitrateOf(a));
         });
-        for (Map.Entry<String, FormatItem> entry : byLabel.entrySet()) {
-            FormatItem format = entry.getValue();
-            boolean selected = chosen != null && label(chosen).equals(entry.getKey());
-            sheet.addRow(0, entry.getKey(), null, selected, () -> {
+
+        for (FormatItem format : available) {
+            boolean selected = chosen != null && (chosen == format || chosen.equals(format));
+            sheet.addRow(0, label(format), bitrateLabel(format), selected, () -> {
                 sheet.dismiss();
-                setAuto(activity, false);
                 apply(activity, player, format);
             });
         }
         sheet.show();
     }
 
-    /**
-     * Auto: the phone's own choice, the best quality up to 1080p (60 fps where the phone decodes VP9 at 1080p), the
-     * same as the app's first-start default. SmartTube has no adaptive choice; its "default" entry turns the video off.
-     */
-    private static FormatItem autoFormat() {
-        return com.liskovsoft.sharedutils.helpers.DeviceHelpers.isVP9ResolutionSupported(1080)
-                ? FormatItem.VIDEO_FHD_VP9_60 : FormatItem.VIDEO_FHD_AVC_30;
+    private static int codecOrder(FormatItem format) {
+        String codec = codecName(format);
+        if ("AV1".equals(codec)) return 0;
+        if ("VP9".equals(codec)) return 1;
+        if ("AVC".equals(codec)) return 2;
+        return 3;
     }
 
-    private static boolean isAuto(Activity activity) {
-        return activity.getSharedPreferences("phone_defaults", Activity.MODE_PRIVATE).getBoolean("quality_auto", true);
+    private static int bitrateOf(FormatItem format) {
+        if (format == null || format.getTrack() == null || format.getTrack().format == null) {
+            return -1;
+        }
+        return format.getTrack().format.bitrate;
     }
 
-    private static void setAuto(Activity activity, boolean auto) {
-        activity.getSharedPreferences("phone_defaults", Activity.MODE_PRIVATE).edit().putBoolean("quality_auto", auto).apply();
+    private static String codecName(FormatItem format) {
+        if (format == null || format.getTrack() == null || format.getTrack().format == null) {
+            return "";
+        }
+        String shortName = com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil
+                .codecNameShort(format.getTrack().format.codecs);
+        return shortName != null ? shortName.toUpperCase(java.util.Locale.US) : "";
     }
 
-    /** The resolution the user picked, null for Auto */
+    private static String bitrateLabel(FormatItem format) {
+        int bitrate = bitrateOf(format);
+        if (bitrate <= 0) {
+            return null;
+        }
+        if (bitrate >= 1_000_000) {
+            return String.format(java.util.Locale.US, "%.1f Mbps", bitrate / 1_000_000f);
+        }
+        return Math.round(bitrate / 1_000f) + " kbps";
+    }
+
+    /** The resolution/encoding currently selected, or null */
     private static FormatItem chosenFormat(Activity activity, PhonePlaybackFragment player) {
         List<FormatItem> formats = player != null ? player.getVideoFormats() : null;
-        if (formats == null || isAuto(activity)) {
+        if (formats == null) {
             return null;
         }
         for (FormatItem format : formats) {
@@ -251,16 +261,32 @@ final class PhonePlayerSheet {
             return;
         }
         player.setFormat(format);
-        PlayerData.instance(activity).setFormat(format); // also for the next videos, like SmartTube's list
+        PlayerData.instance(activity).setFormat(format); // Remember chosen quality for next videos
         if (!player.containsMedia()) {
             player.reloadPlayback();
         }
     }
 
-    /** 1080p60, 720p, ... */
+    /** e.g. "1080p60 · VP9", "2160p60 · AV1 HDR", "720p · AVC" */
     static String label(FormatItem format) {
         int fps = Math.round(format.getFrameRate());
-        return format.getHeight() + "p" + (fps >= 48 ? String.valueOf(fps) : "");
+        String base = format.getHeight() + "p" + (fps >= 48 ? String.valueOf(fps) : "");
+        String codec = codecName(format);
+        boolean hdr = format.getTrack() != null && format.getTrack().format != null
+                && com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil.isHdrFormat(format.getTrack().format);
+        boolean highBitrate = format.getTrack() != null && format.getTrack().format != null
+                && com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil.isHighBitrateFormat(format.getTrack().format);
+        StringBuilder sb = new StringBuilder(base);
+        if (!TextUtils.isEmpty(codec)) {
+            sb.append(" · ").append(codec);
+        }
+        if (hdr) {
+            sb.append(" HDR");
+        }
+        if (highBitrate) {
+            sb.append(" HQ");
+        }
+        return sb.toString();
     }
 
     private static String speedLabel(float speed) {

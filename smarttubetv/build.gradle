@@ -57,8 +57,8 @@ android {
         applicationId "app.smarttube"
         minSdkVersion project.properties.minSdkVersion
         targetSdkVersion project.properties.targetSdkVersion
-        versionCode 2465
-        versionName "32.72.3"
+        versionCode 2466
+        versionName "32.72.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField "long", "TIMESTAMP", System.currentTimeMillis() + "L"
 
@@ -113,7 +113,7 @@ android {
 
     applicationVariants.all { variant ->
         variant.outputs.all { output ->
-            def project = "YoutubeLite"
+            def project = "YouTube"
             def version = variant.versionName
             def newApkName = sprintf("%s_%s_arm64-v8a.apk", [project, version])
             output.outputFileName = new File(newApkName)
@@ -152,7 +152,7 @@ android {
             buildConfigField "boolean", "PHONE_BETA", phoneBeta ? "true" : "false"
             def phoneNotes = ""
             buildConfigField "String", "PHONE_WHATS_NEW", groovy.json.JsonOutput.toJson(phoneNotes)
-            versionCode 2465 + ((System.getenv("GITHUB_RUN_NUMBER") ?: "0") as int)
+            versionCode 2466 + ((System.getenv("GITHUB_RUN_NUMBER") ?: "0") as int)
             minSdkVersion 26
             targetSdkVersion project.properties.compileSdkVersion
             matchingFallbacks = ['stfdroid']

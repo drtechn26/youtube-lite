@@ -29,7 +29,7 @@
     <string name="phone_update_installing_subtitle">Tap Update in the window that opens. You stay signed in and your settings are kept.</string>
     <string name="phone_update_install_again">Open the installer again</string>
 
-    <string name="phone_update_permission_title">Allow Youtube Lite to install updates</string>
+    <string name="phone_update_permission_title">Allow YouTube to install updates</string>
     <string name="phone_update_permission">Android asks for this once. Turn on \"Allow from this source\", then come back here and the update continues.</string>
     <string name="phone_update_open_settings">Open settings</string>
 

@@ -402,7 +402,7 @@ final class PhoneMusicFeed {
                         .error(Glide.with(image.getContext()).load("https://i.ytimg.com/vi/" + video.videoId + "/hq720.jpg")
                                 .centerCrop()
                                 .error(Glide.with(image.getContext()).load(fallback).centerCrop()))
-                        .transition(DrawableTransitionOptions.withCrossFade(200))
+                        .dontAnimate()
                         .into(image);
             }
             page.setOnClickListener(v -> {
@@ -432,11 +432,8 @@ final class PhoneMusicFeed {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout mark = new FrameLayout(context);
-        GradientDrawable circle = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[] {0xFFFF5C7A, 0xFFFF0033, 0xFFB0005A});
-        circle.setShape(GradientDrawable.RECTANGLE);
-        mark.setBackground(circle);
-        mark.setElevation(dp(context, 4));
+        mark.setBackgroundColor(0xFFFF0033);
+        mark.setElevation(0f);
         ImageView note = new ImageView(context);
         note.setImageResource(R.drawable.ic_phone_music_note);
         mark.addView(note, new FrameLayout.LayoutParams(dp(context, 36), dp(context, 36), Gravity.CENTER));
@@ -728,7 +725,7 @@ final class PhoneMusicFeed {
         Glide.with(image.getContext())
                 .load(url)
                 .centerCrop()
-                .transition(DrawableTransitionOptions.withCrossFade(150))
+                .dontAnimate()
                 .into(image);
     }
 

@@ -70,18 +70,8 @@ final class PhoneMusicQueue {
         }
         mOpen = true;
         build(color, playing);
-        mScrim.setAlpha(0f);
-        mScrim.animate().alpha(1f).setDuration(0).start();
-        mPanel.setTranslationY(mParent.getHeight());
-        mPanel.animate().translationY(0).setDuration(0).setInterpolator(new DecelerateInterpolator(2f)).start();
-        // The rows come in one after another
-        for (int i = 0; i < mRows.getChildCount(); i++) {
-            View row = mRows.getChildAt(i);
-            row.setAlpha(0f);
-            row.setTranslationY(dp(18));
-            row.animate().alpha(1f).translationY(0).setStartDelay(0).setDuration(0)
-                    .setInterpolator(new DecelerateInterpolator(1.6f)).start();
-        }
+        mScrim.setAlpha(1f);
+        mPanel.setTranslationY(0);
     }
 
     void close() {
@@ -89,11 +79,12 @@ final class PhoneMusicQueue {
             return;
         }
         mOpen = false;
-        View scrim = mScrim;
-        View panel = mPanel;
-        scrim.animate().alpha(0f).setDuration(0).withEndAction(() -> mParent.removeView(scrim)).start();
-        panel.animate().translationY(mParent.getHeight()).setDuration(0).setInterpolator(new DecelerateInterpolator())
-                .withEndAction(() -> mParent.removeView(panel)).start();
+        if (mScrim != null) {
+            mParent.removeView(mScrim);
+        }
+        if (mPanel != null) {
+            mParent.removeView(mPanel);
+        }
     }
 
     /** The song playing changed, or played / paused: its row follows */
@@ -105,7 +96,7 @@ final class PhoneMusicQueue {
 
     private void build(int color, boolean playing) {
         mScrim = new View(mActivity);
-        mScrim.setBackgroundColor(0x80000000);
+        mScrim.setBackgroundColor(0x99000000);
         mScrim.setOnClickListener(v -> close());
         mParent.addView(mScrim, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -113,24 +104,19 @@ final class PhoneMusicQueue {
         mPanel.setOrientation(LinearLayout.VERTICAL);
         mPanel.setClickable(true);
         mPanel.setOnDismiss(this::dismissed);
-        GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {PhoneMusicPlayer.darken(color, 0.42f) | 0xFF000000, 0xFF0B0B0D});
-        glass.setCornerRadii(new float[8]);
-        glass.setStroke(Math.max(1, dp(1) / 2), (PhoneMusicPlayer.lighten(color) & 0x00FFFFFF) | 0x33000000);
-        mPanel.setBackground(glass);
-        mPanel.setElevation(dp(24));
-        mPanel.setClipToOutline(true);
-        mPanel.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        mPanel.setBackgroundColor(0xFF121212);
+        mPanel.setElevation(0f);
+        View topBorder = new View(mActivity);
+        topBorder.setBackgroundColor(0xFF282828);
+        mPanel.addView(topBorder, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
         int navigation = mParent.getRootWindowInsets() != null ? mParent.getRootWindowInsets().getSystemWindowInsetBottom() : 0;
-        mPanel.setPadding(0, dp(8), 0, navigation + dp(8));
+        mPanel.setPadding(0, 0, 0, navigation + dp(8));
 
         View handle = new View(mActivity);
-        GradientDrawable pill = new GradientDrawable();
-        pill.setCornerRadius(0f);
-        pill.setColor(0x59FFFFFF);
-        handle.setBackground(pill);
-        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(36), dp(4));
+        handle.setBackgroundColor(0x59FFFFFF);
+        LinearLayout.LayoutParams handleParams = new LinearLayout.LayoutParams(dp(36), dp(3));
         handleParams.gravity = Gravity.CENTER_HORIZONTAL;
+        handleParams.topMargin = dp(8);
         mPanel.addView(handle, handleParams);
 
         TextView title = text(20, Color.WHITE, true);
@@ -197,10 +183,7 @@ final class PhoneMusicQueue {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(8), dp(18), dp(8));
         if (current) {
-            GradientDrawable lit = new GradientDrawable();
-            lit.setCornerRadius(0f);
-            lit.setColor((PhoneMusicPlayer.lighten(color) & 0x00FFFFFF) | 0x1F000000);
-            row.setBackground(new android.graphics.drawable.InsetDrawable(lit, dp(8), 0, dp(8), 0));
+            row.setBackgroundColor(0x1FFFFFFF);
         } else {
             row.setBackgroundResource(R.drawable.phone_ripple);
             row.setOnClickListener(v -> {
@@ -210,13 +193,6 @@ final class PhoneMusicQueue {
         }
 
         FrameLayout art = new FrameLayout(mActivity);
-        art.setClipToOutline(true);
-        art.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, android.graphics.Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 0f);
-            }
-        });
         ImageView thumb = new ImageView(mActivity);
         thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
         thumb.setBackgroundColor(0x22FFFFFF);
@@ -225,7 +201,7 @@ final class PhoneMusicQueue {
             if (PhoneDownloadArt.isLocal(video.videoId)) {
                 PhoneDownloadArt.bind(thumb, android.net.Uri.parse(video.videoId));
             } else {
-                Glide.with(mActivity).load("https://i.ytimg.com/vi/" + video.videoId + "/mqdefault.jpg").centerCrop().into(thumb);
+                Glide.with(mActivity).load("https://i.ytimg.com/vi/" + video.videoId + "/mqdefault.jpg").dontAnimate().centerCrop().into(thumb);
             }
         }
         LinearLayout.LayoutParams artParams = new LinearLayout.LayoutParams(dp(52), dp(52));
@@ -239,7 +215,7 @@ final class PhoneMusicQueue {
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         words.addView(name);
-        TextView by = text(13, current ? PhoneMusicPlayer.blend(color, Color.WHITE, 0.72f) : 0x99FFFFFF, false);
+        TextView by = text(13, current ? 0xFFE5E5E5 : 0x99FFFFFF, false);
         String artist = PhoneLyrics.cleanArtist(video.getAuthor());
         by.setText(artist != null ? artist : "");
         by.setSingleLine(true);
@@ -252,7 +228,7 @@ final class PhoneMusicQueue {
 
         if (current) {
             mBars = new PhoneMusicPlayer.Bars(mActivity);
-            mBars.setColor(PhoneMusicPlayer.blend(color, Color.WHITE, 0.6f));
+            mBars.setColor(Color.WHITE);
             mBars.setPlaying(playing);
             row.addView(mBars, new LinearLayout.LayoutParams(dp(18), dp(18)));
         } else if (video.getDurationMs() > 0) {

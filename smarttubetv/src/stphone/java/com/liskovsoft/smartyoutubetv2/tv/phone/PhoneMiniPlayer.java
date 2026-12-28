@@ -397,7 +397,6 @@ final class PhoneMiniPlayer {
         private final PhoneActivity mHost;
         private final TextureView mVideo;
         private final ImageView mStill;
-        private final ImageView mPlay;
         private final Handler mHandler = new Handler(Looper.getMainLooper());
         private final float mDensity;
         private Surface mSurface;
@@ -411,7 +410,6 @@ final class PhoneMiniPlayer {
         private boolean mDragging;
         /** Shows the video's own texture (see PhoneVideoSurface), not a surface of its own */
         private boolean mShared;
-        private ImageView mClose;
         private ValueAnimator mMove;
         private VelocityTracker mVelocity;
 
@@ -472,44 +470,8 @@ final class PhoneMiniPlayer {
             android.util.Log.d(TAG, "card: still " + (still != null) + ", shared video " + mShared);
             addView(mStill, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             // Keep the still until this view draws the video. While paused, the still can remain on screen.
-            int button = Math.round(30 * mDensity);
-            int inset = Math.round(6 * mDensity);
-            ImageView close = roundButton(host, R.drawable.ic_phone_close, R.string.phone_mini_close);
-            LayoutParams closeParams = new LayoutParams(button, button, Gravity.TOP | Gravity.END);
-            closeParams.setMargins(inset, inset, inset, inset);
-            addView(close, closeParams);
-            close.setOnClickListener(v -> close());
-            mClose = close;
-
-            mPlay = roundButton(host, R.drawable.ic_phone_pause, R.string.phone_mini_play_pause);
-            LayoutParams playParams = new LayoutParams(button, button, Gravity.BOTTOM | Gravity.START);
-            playParams.setMargins(inset, inset, inset, inset);
-            addView(mPlay, playParams);
-            mPlay.setOnClickListener(v -> {
-                PhonePlaybackActivity player = sPlayer.get();
-                SimpleExoPlayer exo = player != null ? player.exoPlayer() : null;
-                if (exo != null) {
-                    exo.setPlayWhenReady(!exo.getPlayWhenReady());
-                    refresh();
-                }
-            });
-
             setContentDescription(host.getString(R.string.phone_mini_open));
             mHandler.post(mTick);
-        }
-
-        private ImageView roundButton(Activity activity, int icon, int label) {
-            ImageView view = new ImageView(activity);
-            view.setImageResource(icon);
-            view.setColorFilter(Color.WHITE);
-            int pad = Math.round(6 * mDensity);
-            view.setPadding(pad, pad, pad, pad);
-            android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
-            circle.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-            circle.setColor(0x99000000);
-            view.setBackground(circle);
-            view.setContentDescription(activity.getString(label));
-            return view;
         }
 
         /** Size and spot: bottom right, or where the user moved it */
@@ -565,7 +527,6 @@ final class PhoneMiniPlayer {
             if (exo == null) {
                 return;
             }
-            mPlay.setImageResource(exo.getPlayWhenReady() ? R.drawable.ic_phone_pause : R.drawable.ic_phone_play);
             // The screen stays on while the card plays (#93); a paused card lets it time out as usual
             int state = exo.getPlaybackState();
             setKeepScreenOn(exo.getPlayWhenReady() && (state == com.google.android.exoplayer2.Player.STATE_READY

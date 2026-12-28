@@ -203,10 +203,11 @@
         android:layout_height="18dp"
         android:layout_gravity="bottom"
         android:max="1000"
+        android:minHeight="3dp"
+        android:maxHeight="3dp"
         android:paddingStart="0dp"
         android:paddingEnd="0dp"
-        android:progressBackgroundTint="#55FFFFFF"
-        android:progressTint="@color/phone_accent"
+        android:progressDrawable="@drawable/phone_video_seek_track"
         android:splitTrack="false"
         android:thumb="@drawable/phone_shorts_thumb" />
 

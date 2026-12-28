@@ -41,7 +41,7 @@
     <string name="phone_save">Save</string>
     <string name="phone_speed">Speed</string>
     <string name="phone_dislike">Dislike</string>
-    <string name="phone_brand_name">Youtube Lite</string>
+    <string name="phone_brand_name">YouTube</string>
     <string name="phone_signin_error_network">Can\'t reach YouTube right now. Check your internet connection. If you use Private DNS or an ad blocker, make sure it doesn\'t block youtube.com.</string>
     <string name="phone_signin_error_generic">Couldn\'t get a sign-in code. Please try again.</string>
     <string name="phone_comments">Comments</string>
@@ -83,10 +83,10 @@
     <string name="phone_download_more">%1$d more waiting</string>
     <string name="phone_download_cancel">Cancel download</string>
     <string name="phone_download_joining">Joining video and sound…</string>
-    <string name="phone_download_done">Saved to Download/Youtube Lite</string>
+    <string name="phone_download_done">Saved to Download/YouTube</string>
     <string name="phone_download_failed">Download failed</string>
     <string name="phone_download_channel">Downloads</string>
-    <string name="phone_about_title">About Youtube Lite</string>
+    <string name="phone_about_title">About YouTube</string>
     <string name="phone_debug_log">Share debug log</string>
     <string name="phone_about_build">Build %1$d</string>
     <string name="phone_about_built_on">Built on SmartTube by Yuriy Liskov</string>
@@ -164,10 +164,10 @@
     <string name="phone_incognito_on">Incognito: On</string>
     <string name="phone_incognito_started">Incognito is on: videos you watch aren\'t added to your YouTube history</string>
     <string name="phone_incognito_ended">Incognito is off</string>
-    <string name="phone_open_links">Open YouTube links in Youtube Lite</string>
-    <string name="phone_open_links_youtube">The links are greyed out because the YouTube app is set to open them, and Android lets only one app own them.\n\n1. Open YouTube\'s settings and turn off \"Open supported links\".\n2. Come back, open Youtube Lite\'s settings, tap \"Add link\" and turn on the YouTube links.</string>
+    <string name="phone_open_links">Open YouTube links in YouTube</string>
+    <string name="phone_open_links_youtube">The links are greyed out because the YouTube app is set to open them, and Android lets only one app own them.\n\n1. Open YouTube\'s settings and turn off \"Open supported links\".\n2. Come back, open YouTube\'s settings, tap \"Add link\" and turn on the YouTube links.</string>
     <string name="phone_open_links_step1">1. YouTube settings</string>
-    <string name="phone_open_links_step2">2. Youtube Lite settings</string>
+    <string name="phone_open_links_step2">2. YouTube settings</string>
     <string name="phone_open_links_youtube_hint">Turn off \"Open supported links\", then come back</string>
     <string name="phone_open_links_hint">Tap \"Add link\" and turn on the YouTube links</string>
     <!-- You > Downloads -->
@@ -198,7 +198,7 @@
     <string name="phone_downloads_play">Play</string>
     <string name="phone_downloads_delete_title">Delete this download?</string>
     <string name="phone_downloads_deleted">Download deleted</string>
-    <string name="phone_downloads_delete_failed">Couldn\'t delete it. Delete it from the Files app (Download/Youtube Lite).</string>
+    <string name="phone_downloads_delete_failed">Couldn\'t delete it. Delete it from the Files app (Download/YouTube).</string>
     <string name="phone_settings_customize">Customize</string>
     <string name="phone_tweak_you">You</string>
     <string name="phone_tweak_you_summary">Where your account and library open from</string>
@@ -212,7 +212,7 @@
     <string name="phone_tweak_brightness_swipe_summary">Swipe up or down on the left side of the full-screen player to change brightness</string>
     <string name="phone_tweak_remember_brightness">Remember brightness</string>
     <string name="phone_tweak_remember_brightness_summary">Reuse your last brightness setting in fullscreen videos</string>
-    <string name="phone_customize_intro">Make Youtube Lite work the way you like. Changes apply right away.</string>
+    <string name="phone_customize_intro">Make YouTube work the way you like. Changes apply right away.</string>
     <string name="phone_customize_layout">Layout</string>
     <string name="phone_customize_player">Player</string>
     <string name="phone_customize_feeds">Videos</string>
@@ -226,8 +226,8 @@
     <string name="phone_customize_summary">You tab, player buttons and gestures</string>
     <string name="phone_whats_new">What\'s new</string>
     <string name="phone_whats_new_summary">The latest features, explained</string>
-    <string name="phone_whats_new_title">What\'s new in Youtube Lite</string>
-    <string name="phone_whats_new_updated">Youtube Lite was updated. Here\'s what changed:</string>
+    <string name="phone_whats_new_title">What\'s new in YouTube</string>
+    <string name="phone_whats_new_updated">YouTube was updated. Here\'s what changed:</string>
     <string name="phone_whats_new_see_all">See all</string>
     <string name="phone_whats_new_got_it">Got it</string>
     <string name="phone_whats_new_badge">New</string>
@@ -272,11 +272,11 @@
     <string name="phone_music_queue_next">Next</string>
     <string name="phone_music_up_next_none">Nothing lined up after this song yet</string>
     <string name="phone_music_queue_move">Move this song in the queue</string>
-    <string name="phone_widget_label">Youtube Lite player</string>
+    <string name="phone_widget_label">YouTube player</string>
     <string name="phone_widget_description">What\'s playing, with Play and Next</string>
     <string name="phone_widget_play_pause">Play or pause</string>
     <string name="phone_widget_idle">Nothing playing</string>
-    <string name="phone_widget_idle_hint">Open Youtube Lite to play something</string>
+    <string name="phone_widget_idle_hint">Open YouTube to play something</string>
     <string name="phone_chapters">Chapters</string>
     <string name="phone_cast">Cast</string>
     <string name="phone_cast_title">Play on a TV</string>
@@ -330,7 +330,7 @@
     <string name="phone_tweak_glow_subtle">Subtle</string>
     <string name="phone_tweak_glow_balanced">Balanced</string>
     <string name="phone_tweak_glow_vivid">Vivid</string>
-    <string name="phone_tweak_lock_lyrics">Lyrics on the lock screen</string>
+    <string name="phone_tweak_lock_lyrics">Lyrics in media notification</string>
     <string name="phone_tweak_lock_lyrics_summary">In the music player, the line being sung shows on the lock screen and in the media controls, under the song\'s name</string>
     <string name="phone_feed_playback">Playback in feeds</string>
     <string name="phone_feed_playback_summary">Videos on Home and Subscriptions play in their thumbnails as you scroll, muted</string>
@@ -417,7 +417,7 @@
     <string name="phone_notify_background">Background check</string>
     <string name="phone_notify_background_on">Allowed</string>
     <string name="phone_notify_background_off">Limited by battery saver</string>
-    <string name="phone_notify_background_summary">Lets Youtube Lite check for new uploads while it\'s closed</string>
+    <string name="phone_notify_background_summary">Lets YouTube check for new uploads while it\'s closed</string>
     <string name="phone_notify_check_now">Check for new uploads now</string>
     <string name="phone_notify_checking">Checking your subscriptions…</string>
     <string name="phone_notify_check_none">No new uploads</string>
@@ -426,20 +426,20 @@
     <string name="phone_history_search">Search watch history</string>
     <string name="phone_mute">Sound on or off</string>
     <string name="phone_history_no_results">No matches in your history</string>
-    <string name="phone_history_no_shorts">Shorts you watch in Youtube Lite show up here</string>
+    <string name="phone_history_no_shorts">Shorts you watch in YouTube show up here</string>
     <string name="phone_history_none">Nothing watched yet</string>
     <string name="phone_notify_this_week">This week</string>
     <string name="phone_notify_older">Older</string>
     <string name="phone_notify_turn_off">Turn off notifications from this channel</string>
     <string name="phone_notify_hide">Hide this notification</string>
     <string name="phone_app_icon">App icon</string>
-    <string name="phone_app_icon_streamtube">Youtube Lite</string>
+    <string name="phone_app_icon_streamtube">YouTube</string>
     <string name="phone_app_icon_youtube">YouTube logo</string>
     <string name="phone_app_icon_note">Your home screen shows the new icon in a moment.</string>
     <string name="phone_tweak_glow_cinema">Cinema</string>
     <string name="phone_label_youtube" translatable="false">YouTube</string>
     <string name="phone_app_name">App name</string>
-    <string name="phone_app_name_streamtube">Youtube Lite</string>
+    <string name="phone_app_name_streamtube">YouTube</string>
     <string name="phone_app_name_youtube">YouTube</string>
     <string name="phone_app_name_note">Your home screen shows the new name in a moment.</string>
     <string name="phone_seasonal_themes">Seasonal themes</string>
@@ -450,4 +450,13 @@
         <item quantity="one">%d channel</item>
         <item quantity="other">%d channels</item>
     </plurals>
+
+    <string name="phone_captions_available">Available subtitles</string>
+    <string name="phone_captions_auto_translate">Auto-translate</string>
+    <string name="phone_captions_default_lang">Default subtitle language</string>
+    <string name="phone_captions_none">No subtitles available</string>
+    <string name="phone_captions_off">Off</string>
+    <string name="phone_music_tab_up_next">Up next</string>
+    <string name="phone_music_tab_lyrics">Lyrics</string>
+    <string name="phone_music_no_lyrics">Lyrics are not available for this song</string>
 </resources>

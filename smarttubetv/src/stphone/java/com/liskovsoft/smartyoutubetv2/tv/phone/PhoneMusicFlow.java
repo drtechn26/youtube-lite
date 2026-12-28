@@ -327,9 +327,10 @@ final class PhoneMusicFlow {
         mSeek = new SeekBar(mActivity);
         mSeek.setMax(1000);
         mSeek.setPadding(dp(6), dp(8), dp(6), dp(4));
-        mSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        mSeek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));
-        mSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        mSeek.setProgressDrawable(mActivity.getDrawable(R.drawable.phone_music_seek_track));
+        mSeek.setThumb(mActivity.getDrawable(R.drawable.phone_seek_thumb_white));
+        mSeek.setSplitTrack(false);
+        mSeek.setThumbOffset(dp(6));
         mSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -580,7 +581,7 @@ final class PhoneMusicFlow {
             card.addView(art, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             // A sheen across the top, as on glossy cover art
             View sheen = new View(getContext());
-            sheen.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {0x26FFFFFF, 0x00FFFFFF, 0x00FFFFFF}));
+            sheen.setBackgroundColor(0x00000000);
             card.addView(sheen, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             addView(card, new FrameLayout.LayoutParams(mSize, mSize, Gravity.CENTER));
             if (video.videoId != null && PhoneUi.isAlive(getContext())) {

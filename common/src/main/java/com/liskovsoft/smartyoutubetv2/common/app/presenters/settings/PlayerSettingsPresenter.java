@@ -365,10 +365,6 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
                 option -> mPlayerTweaksData.setAudioFocusEnabled(option.isSelected()),
                 mPlayerTweaksData.isAudioFocusEnabled()));
 
-        options.add(UiOptionItem.from(getContext().getString(R.string.player_auto_volume),
-                option -> mPlayerTweaksData.setPlayerAutoVolumeEnabled(option.isSelected()),
-                mPlayerTweaksData.isPlayerAutoVolumeEnabled()));
-
         options.add(UiOptionItem.from(getContext().getString(R.string.player_time_stretching),
                 getContext().getString(R.string.player_time_stretching_desc),
                 option -> mPlayerTweaksData.setAudioTimeStretchingEnabled(option.isSelected()),

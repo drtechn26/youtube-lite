@@ -1918,10 +1918,6 @@ public class PhoneBrowseActivity extends PhoneActivity implements BrowseView, Fe
         items.add(PhoneSetting.header(getString(R.string.phone_settings_appearance)));
         items.add(PhoneSetting.dropDown(getString(R.string.phone_theme), getString(PhoneTheme.valueRes(PhoneTheme.get(this))),
                 R.drawable.ic_phone_brightness, this::pickTheme));
-        items.add(PhoneSetting.dropDown(getString(R.string.phone_app_icon), getString(PhoneAppIcon.nameRes(PhoneAppIcon.get(this))),
-                R.drawable.ic_phone_play, this::pickAppIcon));
-        items.add(PhoneSetting.dropDown(getString(R.string.phone_app_name), getString(PhoneAppIcon.appNameRes(PhoneAppIcon.getName(this))),
-                R.drawable.ic_phone_tune, this::pickAppName));
         addEngineSetting(items, engine, R.string.settings_main_ui);
         addEngineSetting(items, engine, R.string.settings_language_country);
 

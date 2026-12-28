@@ -650,15 +650,20 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
             mPipState = null;
             updatePipParams(); // its play/pause button
             showPhoneControls(false);
-            // Android animates the floating window out of the video exactly where the drag left it. Moving the video
-            // back (or relaying out, or turning the window opaque, which recreates its surface) during that animation
-            // shows black inside the window: tidy up only once the window has its floating size.
-            afterPipResize(() -> {
-                if (isPip()) {
-                    resetShrink(); // the floating window shows the plain video
-                    applyLayoutMode();
-                }
-            });
+            if (mPlaylistPanel != null) {
+                mPlaylistPanel.hideForPip();
+            }
+            if (mSleepBadge != null) {
+                mSleepBadge.setVisibility(View.GONE);
+            }
+            if (mMiniProgress != null) {
+                mMiniProgress.setVisibility(View.GONE);
+            }
+            if (mCastPanel != null) {
+                mCastPanel.setVisibility(View.GONE);
+            }
+            resetShrink(); // the floating window shows the plain video immediately
+            applyLayoutMode();
         } else {
             PhonePip.onPipEnded();
             mLeftPip = true; // expanded (onResume follows) or closed (onStop follows)
@@ -1186,7 +1191,7 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
 
             @Override
             public boolean allowed() {
-                return mPortrait && !mShortsMode && !mMusicMode && !isPip() && !mMinimized && !mMinimizing && !mTallFull
+                return mPortrait && !mShortsMode && !mMusicMode && !isPip() && !mPipEnterPending && !mMinimized && !mMinimizing && !mTallFull
                         && !PhoneCast.isCasting();
             }
 
@@ -2988,6 +2993,15 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
             }
             builder.setActions(java.util.Collections.singletonList(playPauseAction()));
             showPhoneControls(false);
+            if (mPlaylistPanel != null) {
+                mPlaylistPanel.hideForPip();
+            }
+            if (mSleepBadge != null) {
+                mSleepBadge.setVisibility(View.GONE);
+            }
+            if (mMiniProgress != null) {
+                mMiniProgress.setVisibility(View.GONE);
+            }
             return enterPictureInPictureMode(builder.build());
         } catch (IllegalStateException | IllegalArgumentException e) {
             return false;
@@ -3220,7 +3234,17 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
         findViewById(R.id.phone_ctl_mode).setVisibility(View.GONE);
         findViewById(R.id.phone_ctl_speed).setVisibility(View.GONE);
         playerMenu.setOnClickListener(v -> openPlayerSheet());
-        findViewById(R.id.phone_ctl_cc).setOnClickListener(v -> clickButton(R.id.lb_control_closed_captioning));
+        View ccBtn = findViewById(R.id.phone_ctl_cc);
+        ccBtn.setOnClickListener(v -> {
+            clickButton(R.id.lb_control_closed_captioning);
+            mHandler.postDelayed(this::updateCcButton, 100);
+        });
+        ccBtn.setOnLongClickListener(v -> {
+            mHandler.removeCallbacks(mAutoHide);
+            PhoneCaptionsSheet.show(this, mPlayer, this::updateCcButton);
+            return true;
+        });
+        updateCcButton();
         findViewById(R.id.phone_ctl_speed).setOnClickListener(v -> openSpeedMenu());
         findViewById(R.id.phone_ctl_autoplay).setOnClickListener(v -> toggleAutoplay());
         findViewById(R.id.phone_ctl_cast).setOnClickListener(v -> openCast());
@@ -3280,6 +3304,7 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
         }
         if (visible) {
             updatePlayButton();
+            updateCcButton();
             updateProgress();
             scheduleAutoHide();
             if (mPlayer != null && mSeekPreview != null) {
@@ -4967,7 +4992,9 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
                     return null;
                 }
                 int fps = Math.round(format.frameRate);
-                return Math.min(format.width, format.height) + "p" + (fps >= 48 ? String.valueOf(fps) : "");
+                String base = Math.min(format.width, format.height) + "p" + (fps >= 48 ? String.valueOf(fps) : "");
+                String codec = com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackSelectorUtil.codecNameShort(format.codecs);
+                return !TextUtils.isEmpty(codec) ? base + " · " + codec.toUpperCase(java.util.Locale.US) : base;
             }
 
             @Override
@@ -5012,7 +5039,7 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
 
             @Override
             public void openCaptions() {
-                clickButton(R.id.lb_control_closed_captioning);
+                PhoneCaptionsSheet.show(PhonePlaybackActivity.this, mPlayer, PhonePlaybackActivity.this::updateCcButton);
             }
 
             @Override
@@ -5742,8 +5769,22 @@ public class PhonePlaybackActivity extends PlaybackActivity implements PhonePlay
         mLastScrollEndVideo = null;
     }
 
+    private void updateCcButton() {
+        ImageView cc = findViewById(R.id.phone_ctl_cc);
+        if (cc == null) {
+            return;
+        }
+        boolean active = com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.instance(this).isSubtitlesGloballyEnabled()
+                && getButtonState(R.id.lb_control_closed_captioning) == PlayerUI.BUTTON_ON;
+        cc.setImageResource(active ? R.drawable.ic_phone_cc_on : R.drawable.ic_phone_cc);
+        cc.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+    }
+
     @Override
     public void onPlayerButtonState(int buttonId, int buttonState) {
+        if (buttonId == R.id.lb_control_closed_captioning) {
+            updateCcButton();
+        }
         refreshDetails();
     }
 

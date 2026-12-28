@@ -232,24 +232,9 @@ final class PhoneMusicPill extends FrameLayout {
             return;
         }
         String id = video.videoId;
-        Glide.with(getContext()).load("https://i.ytimg.com/vi/" + id + "/hqdefault.jpg").centerCrop().into(mArt);
-        Glide.with(getContext()).asBitmap().load("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg").override(48, 27)
-                .into(new CustomTarget<Bitmap>() {
-                    @Override
-                    public void onResourceReady(@NonNull Bitmap bitmap, @Nullable Transition<? super Bitmap> transition) {
-                        if (!id.equals(mVideoId)) {
-                            return;
-                        }
-                        int color = PhoneMusicPlayer.vibrant(bitmap);
-                        mRow.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                                new int[] {(color & 0x00FFFFFF) | 0x59000000, (color & 0x00FFFFFF) | 0x14000000, 0x00000000}));
-                        mPlay.setColor(PhoneMusicPlayer.lighten(color));
-                    }
-
-                    @Override
-                    public void onLoadCleared(@Nullable Drawable placeholder) {
-                    }
-                });
+        Glide.with(getContext()).load("https://i.ytimg.com/vi/" + id + "/hqdefault.jpg").dontAnimate().centerCrop().into(mArt);
+        mRow.setBackgroundColor(0xFF141414);
+        mPlay.setColor(Color.WHITE);
     }
 
     /** Tap: the music player. Swipe down or sideways: the music stops. */

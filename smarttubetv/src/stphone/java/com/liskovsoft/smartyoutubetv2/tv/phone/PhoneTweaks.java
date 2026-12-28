@@ -54,7 +54,7 @@ final class PhoneTweaks {
 
     /** Playback in feeds: videos play in their thumbnails on Home and Subscriptions (Always, Wi-Fi only or Off) */
     static int feedPlayback(Context context) {
-        return prefs(context).getInt(KEY_FEED_PLAYBACK, FEED_ALWAYS);
+        return prefs(context).getInt(KEY_FEED_PLAYBACK, FEED_OFF);
     }
 
     static void setFeedPlayback(Context context, int mode) {
@@ -67,18 +67,18 @@ final class PhoneTweaks {
                 : com.liskovsoft.smartyoutubetv2.tv.R.string.phone_feed_wifi;
     }
 
-    /** The lyric line being sung on the lock screen and in the media controls (music player) */
+    /** The lyric line being sung on the lock screen and in the media controls (default OFF) */
     static boolean lockScreenLyrics(Context context) {
-        return prefs(context).getBoolean(KEY_LOCK_LYRICS, true);
+        return prefs(context).getBoolean(KEY_LOCK_LYRICS, false);
     }
 
     static void setLockScreenLyrics(Context context, boolean on) {
         prefs(context).edit().putBoolean(KEY_LOCK_LYRICS, on).apply();
     }
 
-    /** Ambient mode: the video's colours glowing around the player (dark appearance) */
+    /** Ambient mode: disabled by default for ultra-lightweight sharp UI */
     static boolean ambient(Context context) {
-        return prefs(context).getBoolean(KEY_AMBIENT, true);
+        return prefs(context).getBoolean(KEY_AMBIENT, false);
     }
 
     static void setAmbient(Context context, boolean on) {

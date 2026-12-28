@@ -815,7 +815,7 @@ public final class Video {
             startSegmentNum = formatInfo.getStartSegmentNum();
         }
 
-        volume = formatInfo.getVolumeLevel();
+        volume = 1.0f;
         isUnplayable = formatInfo.isUnplayable();
     }
 

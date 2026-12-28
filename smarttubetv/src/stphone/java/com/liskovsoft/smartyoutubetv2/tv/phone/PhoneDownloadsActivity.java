@@ -782,7 +782,7 @@ public class PhoneDownloadsActivity extends PhoneActivity {
                     PhoneDownloadArt.bind(thumb, item.uri);
                 } else {
                     Glide.with(PhoneDownloadsActivity.this).load(item.uri).centerCrop()
-                            .transition(DrawableTransitionOptions.withCrossFade(160))
+                            .dontAnimate()
                             .into(thumb);
                 }
             }

@@ -135,14 +135,14 @@
         <!-- The TV build's other icon: not on phones (Settings › App icon has the phone's choice) -->
         <activity-alias android:name="com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivityAlt" tools:node="remove" />
         <!-- Settings › App icon and App name: one of these four is on (see PhoneAppIcon) -->
-<!-- StreamTube's icon and name (the default) -->
+<!-- StreamTube's icon and name (disabled) -->
         <activity-alias
             android:name="com.liskovsoft.smartyoutubetv2.tv.phone.LauncherStreamTube"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/app_icon"
-            android:roundIcon="@mipmap/app_icon"
-            android:label="@string/app_name"
+            android:icon="@mipmap/phone_icon_youtube"
+            android:roundIcon="@mipmap/phone_icon_youtube"
+            android:label="@string/phone_label_youtube"
             android:targetActivity="com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -152,7 +152,7 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/phone_shortcuts" />
         </activity-alias>
-        <!-- YouTube logo, named StreamTube -->
+        <!-- YouTube logo, named StreamTube (disabled) -->
         <activity-alias
             android:name="com.liskovsoft.smartyoutubetv2.tv.phone.LauncherYouTube"
             android:enabled="false"
@@ -169,13 +169,13 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/phone_shortcuts" />
         </activity-alias>
-        <!-- StreamTube's icon, named YouTube -->
+        <!-- StreamTube's icon, named YouTube (disabled) -->
         <activity-alias
             android:name="com.liskovsoft.smartyoutubetv2.tv.phone.LauncherStreamTubeNamedYouTube"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/app_icon"
-            android:roundIcon="@mipmap/app_icon"
+            android:icon="@mipmap/phone_icon_youtube"
+            android:roundIcon="@mipmap/phone_icon_youtube"
             android:label="@string/phone_label_youtube"
             android:targetActivity="com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivity">
             <intent-filter>
@@ -186,10 +186,10 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/phone_shortcuts" />
         </activity-alias>
-        <!-- YouTube logo, named YouTube -->
+        <!-- YouTube logo, named YouTube (default) -->
         <activity-alias
             android:name="com.liskovsoft.smartyoutubetv2.tv.phone.LauncherYouTubeNamedYouTube"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/phone_icon_youtube"
             android:roundIcon="@mipmap/phone_icon_youtube"

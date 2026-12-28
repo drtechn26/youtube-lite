@@ -878,14 +878,18 @@ public class PhoneTabBarView extends LinearLayout {
     }
 
     private RenderEffect glassEffect(int w, int h, boolean liquid) {
+        return null;
+    }
+
+    @SuppressWarnings("unused")
+    private RenderEffect glassEffectUnused(int w, int h, boolean liquid) {
         float blur = (liquid ? BLUR_DP : 24f) * mD;
         if (!liquid) {
-            return RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP);
+            return null;
         }
         ColorMatrix saturate = new ColorMatrix();
         saturate.setSaturation(SATURATION);
-        RenderEffect frost = RenderEffect.createBlurEffect(blur, blur,
-                RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(saturate)), Shader.TileMode.CLAMP);
+        RenderEffect frost = null;
         if (Build.VERSION.SDK_INT < 33) {
             return frost;
         }

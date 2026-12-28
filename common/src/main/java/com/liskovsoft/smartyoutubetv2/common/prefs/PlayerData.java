@@ -93,6 +93,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     private List<FormatItem> mLastSubtitleFormats;
     private List<String> mEnabledSubtitlesPerChannel;
     private boolean mIsSubtitlesPerChannelEnabled;
+    private boolean mIsSubtitlesGloballyEnabled;
     private boolean mIsSpeedPerChannelEnabled;
     private final Map<String, SpeedItem> mSpeeds = new HashMap<>();
     private float mPitch;
@@ -445,11 +446,20 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     }
 
     public boolean isSubtitlesPerChannelEnabled() {
-        return mIsSubtitlesPerChannelEnabled;
+        return false;
     }
 
     public void setSubtitlesPerChannelEnabled(boolean enable) {
-        mIsSubtitlesPerChannelEnabled = enable;
+        mIsSubtitlesPerChannelEnabled = false;
+        persistState();
+    }
+
+    public boolean isSubtitlesGloballyEnabled() {
+        return mIsSubtitlesGloballyEnabled;
+    }
+
+    public void setSubtitlesGloballyEnabled(boolean enable) {
+        mIsSubtitlesGloballyEnabled = enable;
         persistState();
     }
 
@@ -837,9 +847,12 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         mZoomPercents = Helpers.parseInt(split, 50, -1);
         mPlaybackMode = Helpers.parseInt(split, 51, PlayerConstants.PLAYBACK_MODE_ALL);
         mAudioLanguage = Helpers.parseStr(split, 52, LocaleUtility.getCurrentLanguage(mPrefs.getContext()));
-        mSubtitleLanguage = Helpers.parseStr(split, 53, LocaleUtility.getCurrentLanguage(mPrefs.getContext()));
+        mSubtitleLanguage = Helpers.parseStr(split, 53, "id");
+        if ("in".equals(mSubtitleLanguage)) {
+            mSubtitleLanguage = "id";
+        }
         mEnabledSubtitlesPerChannel = Helpers.parseStrList(split, 54);
-        mIsSubtitlesPerChannelEnabled = Helpers.parseBoolean(split, 55, true);
+        mIsSubtitlesPerChannelEnabled = false;
         mIsSpeedPerChannelEnabled = Helpers.parseBoolean(split, 56, true);
         String[] speeds = Helpers.parseArray(split, 57);
         mPitch = Helpers.parseFloat(split, 58, 1.0f);
@@ -847,6 +860,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
         mLastAudioLanguages = Helpers.parseStrList(split, 60);
         mIsVideoFlipEnabled = Helpers.parseBoolean(split, 61, false);
         mIsAudioDelayEnabled = Helpers.parseBoolean(split, 62, false);
+        mIsSubtitlesGloballyEnabled = Helpers.parseBoolean(split, 63, false);
 
         if (speeds != null) {
             for (String speedSpec : speeds) {
@@ -884,7 +898,7 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
                 mIsNumberKeySeekEnabled, mIsSkip24RateEnabled, mAfrPauseMs, mIsLiveChatEnabled, mLastSubtitleFormats, mLastSpeed, mRotationAngle,
                 mZoomPercents, mPlaybackMode, mAudioLanguage, mSubtitleLanguage, mEnabledSubtitlesPerChannel, mIsSubtitlesPerChannelEnabled,
                 mIsSpeedPerChannelEnabled, Helpers.mergeArray(mSpeeds.values().toArray()), mPitch, mIsSkipShortsEnabled, mLastAudioLanguages,
-                mIsVideoFlipEnabled, mIsAudioDelayEnabled
+                mIsVideoFlipEnabled, mIsAudioDelayEnabled, mIsSubtitlesGloballyEnabled
         ));
     }
 
